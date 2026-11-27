@@ -26,26 +26,35 @@ struct InspectorView: View {
 
     var body: some View {
         Form {
+            
             Section {
-                CommitTextField(
-                    value: shown.title, prompt: "Title", axis: .vertical, field: .title, focus: $focus
-                ) { title in
-                    // A bookmark needs a title; clearing it puts the old one back.
-                    let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !title.isEmpty { change(RaindropChanges(title: title)) }
-                }
-                .font(.title3.weight(.semibold))
-                .lineLimit(1...6)
-                .fullWidthField()
-
-                CommitTextField(
-                    value: shown.excerpt, prompt: "Description", axis: .vertical, field: .excerpt, focus: $focus
-                ) { change(RaindropChanges(excerpt: $0)) }
+                VStack{
+                    headerBar
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, -10)
+                        .padding(.top, -10)
+                        
+                    CommitTextField(
+                        value: shown.title, prompt: "Title", axis: .vertical, field: .title, focus: $focus
+                    ) { title in
+                        // A bookmark needs a title; clearing it puts the old one back.
+                        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !title.isEmpty { change(RaindropChanges(title: title)) }
+                    }
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(1...6)
+                    .fullWidthField()
+                    
+                    
+                    CommitTextField(
+                        value: shown.excerpt, prompt: "Description", axis: .vertical, field: .excerpt, focus: $focus
+                    ) { change(RaindropChanges(excerpt: $0)) }
                     // A concrete color: the field editor ignores hierarchical styles like
                     // `.secondary`, so the text turned primary while and after editing.
-                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
-                    .lineLimit(1...10)
-                    .fullWidthField()
+                        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                        .lineLimit(1...10)
+                        .fullWidthField()
+                }
                 CommitTextField(
                     value: shown.note, prompt: "Add notes", axis: .vertical, field: .note, focus: $focus
                 ) { change(RaindropChanges(note: $0)) }
@@ -81,9 +90,9 @@ struct InspectorView: View {
         // Read-only while offline; fields still show their values.
         .disabled(!store.canWrite)
         // The cover stays put while the form scrolls under it, softened at its edge.
-        .safeAreaBar(edge: .top, spacing: 0) {
-            headerBar
-        }
+//        .safeAreaBar(edge: .top, spacing: 0) {
+//            headerBar
+//        }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .safeAreaInset(edge: .bottom) {
             if isSaving { savingStatus }
