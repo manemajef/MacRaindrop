@@ -64,6 +64,7 @@ struct RaindropRow: View {
 
                 if !raindrop.tags.isEmpty {
                     TagList(tags: raindrop.tags)
+                        .controlSize(.small)
                 }
             }
         }

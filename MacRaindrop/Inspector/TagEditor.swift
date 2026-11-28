@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A raindrop's tags as a form row: `#`, the tags as chips with a remove button, a field for
+/// A raindrop's tags as a form row: `#`, the tags as pills with a remove button, a field for
 /// adding one, and `+` at the end.
 ///
 /// Typing offers the library's matching tags in the system's completion menu, ranked by
@@ -28,7 +28,9 @@ struct TagEditor: View {
 
             FlowLayout(spacing: 6) {
                 ForEach(tags, id: \.self) { tag in
-                    TagChip(tag: tag) { commit(tags.filter { $0 != tag }) }
+                    Pill(tag, onRemove: { commit(tags.filter { $0 != tag }) })
+                        .pillTint(.accentColor)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
                 // A prompt with the label hidden: in a form, a text field's title is drawn as a
                 // label beside it rather than as its placeholder.
@@ -78,32 +80,6 @@ struct TagEditor: View {
     }
 }
 
-/// One tag, tinted like the cards' tags, with a button to remove it.
-private struct TagChip: View {
-    let tag: String
-    let remove: () -> Void
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Text(tag)
-            Button("Remove", systemImage: "xmark", action: remove)
-                .labelStyle(.iconOnly)
-                .buttonStyle(.plain)
-                .imageScale(.small)
-                .foregroundStyle(.secondary)
-                .help("Remove #\(tag)")
-        }
-        .font(.callout)
-        .padding(.leading, 8)
-        .padding(.trailing, 6)
-        .padding(.vertical, 2)
-        .glassEffect(.regular.tint(.accentColor))
-        .foregroundStyle(.white)
-//        .background(.tint.opacity(0.15), in: .capsule)
-        .transition(.scale(scale: 0.8).combined(with: .opacity))
-    }
-}
-
 #Preview {
     @Previewable @State var tags = ["design", "swiftui", "to-read"]
     Form {
@@ -114,5 +90,6 @@ private struct TagChip: View {
         }
     }
     .formStyle(.grouped)
+    .pillStyle(.glass)
     .frame(width: 300)
 }

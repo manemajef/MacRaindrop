@@ -46,6 +46,8 @@ Running under Xcode's debugger can crash at launch with *"The window has been ma
 - **Quick add.** Make the sidebar's + button work (adding a link starts from the one on the clipboard), and add a quick-add button to the toolbar.
 - **A more useful toolbar.**
 - **Better-looking cards.** They work, but they don't look good yet. Redesign them into something worth looking at.
+- Improvements to quick search - including preivew
+  
 
 ## Layout
 

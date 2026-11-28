@@ -86,7 +86,9 @@ struct InspectorView: View {
             }
         }
 //        .formStyle(.)
-        
+        // Glass pills read well here: over the cover, and on the form's grouped background.
+        .pillStyle(.glass)
+
         // Read-only while offline; fields still show their values.
         .disabled(!store.canWrite)
         // The cover stays put while the form scrolls under it, softened at its edge.
@@ -211,34 +213,11 @@ struct InspectorView: View {
         .disabled(!store.canWrite)
     }
 
-    /// The collection as a glass pill, with the collection tree in its menu. Moves the raindrop
-    /// as soon as one is picked.
+    /// `collectionPill` sized to float over the cover, beside the site and the heart.
     private var floatingCollectionMenu: some View {
-        Menu {
-            CollectionMenuItems(isDisabled: { $0 == shown.collectionID }) { id in
-                change(RaindropChanges(collectionID: id))
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Label(store.collectionTitle(for: shown.collectionID), systemImage: collectionSymbol)
-                    .lineLimit(1)
-                // The plain button style hides the menu's own indicator.
-                Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-                .padding(.horizontal, 12)
-                .frame(height: 24)
-                .contentShape(.capsule)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        // A menu ignores the glass button style and draws nearly clear, so the glass is explicit.
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .fixedSize()
-        .help("Move to Another Collection")
-        .disabled(!store.canWrite)
+        collectionPill
+            .controlSize(.large)
+            .disabled(!store.canWrite)
     }
 
     /// The collection as a standard Mac form row, like Reminders' List row: the label on the
@@ -266,35 +245,14 @@ struct InspectorView: View {
         .menuStyle(.button)
     }
 
-    /// The same menu as a pill in the system's neutral button fill, untinted, with tight padding
-    /// so the row stays as tall as the others. Not used; kept to try in place of
-    /// `collectionMenu`.
+    /// The same menu as a pill, untinted, matching the tags' pills below it. Moves the raindrop
+    /// as soon as a collection is picked.
     private var collectionPill: some View {
-        Menu {
+        PillMenu(store.collectionTitle(for: shown.collectionID), systemImage: collectionSymbol) {
             CollectionMenuItems(isDisabled: { $0 == shown.collectionID }) { id in
                 change(RaindropChanges(collectionID: id))
             }
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "folder")
-                Text(store.collectionTitle(for: shown.collectionID))
-                    .lineLimit(1)
-                    .foregroundStyle(.primary)
-                Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            // Drawn here: a menu in a form row ignores the bordered button style.
-//            .background(.fill.tertiary, in: .capsule)
-            .glassEffect(.regular)
-//            .contentShape(.capsule)
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
         .help("Move to Another Collection")
     }
 

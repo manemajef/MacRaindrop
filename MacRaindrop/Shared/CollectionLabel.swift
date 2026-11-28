@@ -8,8 +8,10 @@ struct CollectionLabel: View {
 
     var body: some View {
         Label(title, systemImage: SidebarItem(home: raindrop).systemImage)
+            .labelIconToTitleSpacing(4)
             .lineLimit(1)
             .truncationMode(.tail)
             .help("In \(title)")
+        
     }
 }

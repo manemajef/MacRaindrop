@@ -10,7 +10,7 @@ struct RaindropCard: View {
     /// the same collection, so it would say nothing.
     var collectionTitle: String?
     static let coverHeight: CGFloat = 150
-    static let titleLines = 3
+    static let titleLines = 2
     static let excerptLines = 3
 
     var body: some View {
@@ -36,20 +36,30 @@ struct RaindropCard: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(Self.excerptLines)
                 }
+                
 
-                if !raindrop.tags.isEmpty {
-                    // A tag's height, with or without tags.
-                    Text(verbatim: "#")
-//                        .font(.caption)
-                        .padding(.vertical, 2)
+
+                if (!raindrop.tags.isEmpty ||  collectionTitle != nil)  {
+                    Spacer(minLength: 2)
+                        .frame(maxHeight: 4)
+                    // A pill's height, holding the line however many pills overflow it.
+                    Pill("#")
                         .hidden()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .overlay(alignment: .leading) {
-                            TagList(tags: raindrop.tags)
-                                .fixedSize()
+                            HStack(spacing: 4) {
+                                if let collectionTitle {
+                                    Pill { CollectionLabel(title: collectionTitle, raindrop: raindrop) }
+                                        .foregroundStyle(.secondary)
+                                        
+                                }
+                                TagList(tags: raindrop.tags)
+                            }
+                            .fixedSize()
                         }
                         .clipped()
                         .fixedSize(horizontal: false, vertical: true)
+                        .controlSize(.regular)
                 }
 
                 Spacer(minLength: 0)
@@ -102,8 +112,12 @@ struct RaindropCard: View {
                     .foregroundStyle(.pink)
                     .accessibilityLabel("Favorite")
             }
-            if let collectionTitle {
-                CollectionLabel(title: collectionTitle, raindrop: raindrop)
+            if false {
+                if let collectionTitle {
+                    CollectionLabel(title: collectionTitle, raindrop: raindrop)
+                } else {
+                    Text(raindrop.created, format: .shortDay)
+                }
             } else {
                 Text(raindrop.created, format: .shortDay)
             }
