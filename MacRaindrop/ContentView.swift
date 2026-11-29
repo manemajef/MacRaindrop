@@ -57,10 +57,11 @@ struct ContentView: View {
                 sidebar
             } content: {
                 bookmarks
-                    .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 440)
+                    .navigationSplitViewColumnWidth(min: 300, ideal: 320, max: 440)
             } detail: {
                 detail
                     .toolbar { toolbar }
+                    .ignoresSafeArea()
             }
         case .cards:
             NavigationSplitView(columnVisibility: $columnVisibility) {
