@@ -11,8 +11,16 @@ final class AppSession {
     /// Whether `RAINDROP_TEST` is set. It then wins over the saved token at every launch.
     let usesEnvironmentToken = ProcessInfo.processInfo.environment[RaindropServices.tokenEnvironmentKey]?.isEmpty == false
 
+    @ObservationIgnored private let syncScheduler = SyncScheduler()
+
     init() {
-        store = RaindropServices.makeDefault().map { LibraryStore(service: $0) }
+        let initial = RaindropServices.makeDefault().map { LibraryStore(service: $0) }
+        store = initial
+        syncScheduler.attach(to: initial)
+    }
+
+    func noteSyncActivity() {
+        syncScheduler.noteActivity()
     }
 
     var savedToken: String? {
@@ -47,5 +55,6 @@ final class AppSession {
             store.clearCache()
         }
         store = newStore
+        syncScheduler.attach(to: newStore)
     }
 }

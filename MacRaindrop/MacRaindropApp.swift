@@ -23,15 +23,12 @@ import SwiftUI
         // and the app looked as if it had launched in the background.
         .restorationBehavior(.disabled)
         .commands {
-            AppCommands()
+            AppCommands(store: session.store)
             if let store = session.store {
                 GoCommands(store: store)
                 BookmarkCommands(store: store)
                 #if DEBUG
                 CommandMenu("Debug") {
-                    Button("Sync Now") { Task { await store.sync() } }
-                        .keyboardShortcut("r")
-                        .disabled(store.isSyncing)
                     Toggle("Simulate Write Failures", isOn: Binding {
                         store.simulatesWriteFailures
                     } set: {

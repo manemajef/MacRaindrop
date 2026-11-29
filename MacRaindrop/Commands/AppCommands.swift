@@ -9,6 +9,7 @@ import Foundation
 import SwiftUI
 
 struct AppCommands: Commands {
+    let store: LibraryStore?
     @AppStorage("showInspector") private var isInspectorPresented = true
     @AppStorage("sidebarFiltersEnabled") private var filtersEnabled = true
 
@@ -21,7 +22,12 @@ struct AppCommands: Commands {
                 isInspectorPresented.toggle()
             }
             .keyboardShortcut("i", modifiers: .command)
-            
+            if let store {
+                Divider()
+                Button("Sync Now") { Task { await store.sync() } }
+                    .keyboardShortcut("r")
+                    .disabled(store.isSyncing)
+            }
         }
     }
 }

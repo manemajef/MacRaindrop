@@ -27,11 +27,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Windows that warrant a Dock icon: the library and Settings, not the Quick Search panel.
     private static var hasAppWindow: Bool {
-        NSApp.windows.contains { window in
+        guard let app = NSApp else { return false }
+        return app.windows.contains { window in
             guard !(window is NSPanel) else { return false }
             // A minimized window can't become main, but it's still the library's window: without
             // a Dock icon, it would have nowhere to be restored from.
             return window.isMiniaturized || (window.isVisible && window.canBecomeMain)
+        }
+    }
+
+    /// Whether a library or settings window is currently visible on screen (not closed or minimized).
+    static var hasVisibleWindow: Bool {
+        guard let app = NSApp else { return false }
+        return app.windows.contains { window in
+            !(window is NSPanel) && window.isVisible && !window.isMiniaturized && window.canBecomeMain
         }
     }
 

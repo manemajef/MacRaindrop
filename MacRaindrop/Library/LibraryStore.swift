@@ -62,6 +62,12 @@ final class LibraryStore {
     /// The end of the queue that syncs and writes run on, one at a time. A sync that started
     /// before a write can then never put the pre-write copy back over the server's answer.
     @ObservationIgnored private var lastOperation: Task<Void, Never>?
+    /// The in-flight sync task, if any, so overlapping callers (like pull-to-refresh) can await it
+    /// instead of starting a duplicate fetch or cancelling the underlying sync on view teardown.
+    @ObservationIgnored private var activeSync: (task: Task<Void, Never>, includesCollections: Bool)?
+    /// When collections were last checked against the server, for throttling collection fetches
+    /// on lightweight background polls.
+    @ObservationIgnored private var lastCollectionsSyncedAt: Date?
     /// Where each raindrop is in `raindrops`, for `raindrop(id:)`.
     @ObservationIgnored private(set) var indexByID: [Raindrop.ID: Int] = [:]
     /// Where each collection is in `collections`, for `collection(id:)`. Views look up a
@@ -85,11 +91,22 @@ final class LibraryStore {
     /// Writes are offered only with a loaded library and a network connection.
     var canWrite: Bool { phase == .loaded && isOnline }
 
+    nonisolated static let defaultStaleInterval: Duration = .seconds(15)
+    nonisolated static let collectionsRefreshInterval: Duration = .seconds(15 * 60)
+
     init(service: any RaindropService = SampleDataService(), cache: LibraryCache? = nil) {
         self.service = service
         self.cache = cache ?? LibraryCache(identifier: service.cacheIdentifier)
         pathMonitor.pathUpdateHandler = { [weak self] path in
-            Task { @MainActor in self?.isOnline = path.status == .satisfied }
+            Task { @MainActor in
+                guard let self else { return }
+                let wasOnline = self.isOnline
+                let nowOnline = path.status == .satisfied
+                self.isOnline = nowOnline
+                if !wasOnline, nowOnline, self.phase != .idle {
+                    await self.syncIfStale(olderThan: .zero)
+                }
+            }
         }
         pathMonitor.start(queue: .main)
     }
@@ -115,39 +132,73 @@ final class LibraryStore {
         await sync()
     }
 
-    /// Syncs unless the last sync finished less than `interval` ago. Used for the automatic syncs.
-    func syncIfStale(olderThan interval: Duration = .seconds(60)) async {
+    /// Syncs unless offline, already syncing, or synced less than `interval` ago.
+    ///
+    /// Automatic checks hit `/user/stats` alone unless collections haven't been checked recently,
+    /// keeping idle no-op polls to one tiny request with no disk writes.
+    func syncIfStale(
+        olderThan interval: Duration = defaultStaleInterval,
+        includeCollections: Bool? = nil
+    ) async {
+        guard isOnline, activeSync == nil else { return }
         if let lastSyncedAt, Date.now.timeIntervalSince(lastSyncedAt) < interval / .seconds(1) { return }
-        await sync()
+        let wantsCollections = includeCollections ?? isCollectionsSyncStale()
+        await sync(includeCollections: wantsCollections)
     }
 
-    func sync() async {
-        guard !isSyncing else { return }
-        isSyncing = true
-        defer { isSyncing = false }
-        if phase != .loaded { phase = .loading }
+    func sync(includeCollections: Bool = true) async {
+        while let active = activeSync {
+            let alreadyIncludesCollections = active.includesCollections
+            await active.task.value
+            if !includeCollections || alreadyIncludesCollections { return }
+        }
 
-        do {
-            let report = try await enqueue { try await self.syncEngine.sync() }
-            if report.kind != .upToDate || phase != .loaded {
-                reloadFromCache()
+        let task = Task {
+            isSyncing = true
+            defer {
+                isSyncing = false
+                activeSync = nil
             }
-            lastSyncedAt = report.date
-            syncError = nil
-            phase = .loaded
-        } catch is CancellationError {
-            if phase == .loading { phase = .idle }
-        } catch {
-            if phase == .loaded {
-                syncError = error.localizedDescription
-            } else {
-                phase = .failed(error.localizedDescription)
+            if phase != .loaded { phase = .loading }
+
+            do {
+                let report = try await enqueue {
+                    try await self.syncEngine.sync(includeCollections: includeCollections)
+                }
+                if report.kind != .upToDate || phase != .loaded {
+                    reloadFromCache()
+                } else if report.collectionsChanged {
+                    reloadCollectionsFromCache()
+                }
+                lastSyncedAt = report.date
+                if report.fetchedCollections {
+                    lastCollectionsSyncedAt = report.date
+                }
+                syncError = nil
+                phase = .loaded
+            } catch is CancellationError {
+                if phase == .loading { phase = .idle }
+            } catch {
+                if phase == .loaded {
+                    syncError = error.localizedDescription
+                } else {
+                    phase = .failed(error.localizedDescription)
+                }
             }
         }
+        activeSync = (task, includeCollections)
+        await task.value
+    }
+
+    private func isCollectionsSyncStale() -> Bool {
+        guard let lastCollectionsSyncedAt else { return true }
+        return Date.now.timeIntervalSince(lastCollectionsSyncedAt) >= Self.collectionsRefreshInterval / .seconds(1)
     }
 
     /// Forgets the cached library. The store isn't used afterwards: the app makes a new one.
     func clearCache() {
+        // No more network-triggered syncs for a store that's being retired.
+        pathMonitor.cancel()
         try? cache.removeAll()
     }
 
@@ -160,6 +211,11 @@ final class LibraryStore {
         self.raindrops = raindrops
         lastSyncedAt = cache.syncState.lastSyncedAt
         phase = .loaded
+    }
+
+    private func reloadCollectionsFromCache() {
+        guard let collections = try? cache.collections() else { return }
+        self.collections = collections
     }
 
     // MARK: Write primitives

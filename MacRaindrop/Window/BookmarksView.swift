@@ -56,6 +56,9 @@ struct BookmarksView: View {
                 }
             }
         }
+        .refreshable {
+            await store.sync()
+        }
         // A fresh list per location. Diffing one AppKit outline into a completely
         // different set of rows while its selection is cleared trips a SwiftUI assertion
         // (`ViewListTree.visitItem`), which crashed both the app and the live preview.

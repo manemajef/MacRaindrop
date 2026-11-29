@@ -28,7 +28,7 @@ private struct LibraryWindowBehaviors: ViewModifier {
             .focusedSceneValue(\.bookmarkContext, BookmarkContext(raindrops: selectedRaindrops, prompts: prompts))
             .focusedSceneValue(\.navigation, navigation)
             .presentsPrompts(prompts)
-            .syncsAutomatically()
+            .syncsAutomatically(location: navigation.location)
             .environment(prompts)
             // Quick Search needs the session, which the app's scene owns, so the first window
             // hands it over. Later windows find it set up already.

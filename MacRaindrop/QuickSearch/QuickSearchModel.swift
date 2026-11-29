@@ -59,6 +59,7 @@ final class QuickSearchModel {
         limit = Self.pageSize
         search()
         guard let store else { return }
+        session.noteSyncActivity()
         Task {
             if store.phase == .idle { await store.load() } else { await store.syncIfStale() }
         }

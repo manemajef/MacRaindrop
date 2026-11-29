@@ -54,6 +54,8 @@ final class LibraryCache {
     private var context: ModelContext { container.mainContext }
     private let encoder = JSONEncoder.raindrop
     private let decoder = JSONDecoder.raindrop
+    /// Set by `removeAll()`; from then on `save()` discards changes instead of writing them.
+    private var isRetired = false
 
     static let schema = Schema([CachedRaindrop.self, CachedCollection.self, SyncState.self])
 
@@ -111,7 +113,13 @@ final class LibraryCache {
     // MARK: Writing
 
     /// Empties the cache, for when the token (and so maybe the account) changes.
+    ///
+    /// The cache refuses saves afterwards: a sync or write still in flight for the old account
+    /// would otherwise put its data back on disk.
     func removeAll() throws {
+        isRetired = true
+        // Drop whatever an in-flight sync staged, so the save below can't persist it.
+        context.rollback()
         try context.delete(model: CachedRaindrop.self)
         try context.delete(model: CachedCollection.self)
         try context.delete(model: SyncState.self)
@@ -119,6 +127,7 @@ final class LibraryCache {
     }
 
     func replaceCollections(_ collections: [RaindropCollection]) throws {
+        try ensureActive()
         try context.delete(model: CachedCollection.self)
         for collection in collections {
             context.insert(CachedCollection(id: collection.id, payload: try encoder.encode(collection)))
@@ -126,6 +135,7 @@ final class LibraryCache {
     }
 
     func upsertCollection(_ collection: RaindropCollection) throws {
+        try ensureActive()
         let id = collection.id
         if let record = try context.fetch(FetchDescriptor<CachedCollection>(predicate: #Predicate { $0.id == id })).first {
             record.payload = try encoder.encode(collection)
@@ -135,6 +145,7 @@ final class LibraryCache {
     }
 
     func replaceRaindrops(_ raindrops: [Raindrop]) throws {
+        try ensureActive()
         try context.delete(model: CachedRaindrop.self)
         for raindrop in raindrops {
             context.insert(try makeRecord(raindrop))
@@ -143,6 +154,7 @@ final class LibraryCache {
 
     /// Inserts new raindrops and overwrites existing ones with the same id.
     func upsertRaindrops(_ raindrops: [Raindrop]) throws {
+        try ensureActive()
         let ids = raindrops.map(\.id)
         let existing = try context.fetch(FetchDescriptor<CachedRaindrop>(predicate: #Predicate { ids.contains($0.id) }))
         let recordsByID = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -159,15 +171,24 @@ final class LibraryCache {
     }
 
     func deleteRaindrops(_ ids: [Raindrop.ID]) throws {
+        try ensureActive()
         try context.delete(model: CachedRaindrop.self, where: #Predicate { ids.contains($0.id) })
     }
 
     func save() throws {
+        try ensureActive()
         try context.save()
     }
 
     func rollback() {
         context.rollback()
+    }
+
+    private func ensureActive() throws {
+        guard !isRetired else {
+            context.rollback()
+            throw CancellationError()
+        }
     }
 
     private func makeRecord(_ raindrop: Raindrop) throws -> CachedRaindrop {
