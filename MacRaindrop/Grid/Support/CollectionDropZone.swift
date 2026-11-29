@@ -2,6 +2,43 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension View {
+    /// Accepts bookmark and collection drags on a collection chip, shrinking dragged items while
+    /// hovered and updating `dropTarget`.
+    func collectionChipDropTarget(
+        _ collectionID: RaindropCollection.ID,
+        dropTarget: Binding<RaindropCollection.ID?>
+    ) -> some View {
+        modifier(CollectionChipDropModifier(collectionID: collectionID, dropTarget: dropTarget))
+    }
+}
+
+private struct CollectionChipDropModifier: ViewModifier {
+    @Environment(LibraryStore.self) private var store
+    @Environment(ActionPrompts.self) private var prompts
+
+    let collectionID: RaindropCollection.ID
+    @Binding var dropTarget: RaindropCollection.ID?
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            CollectionDropZone(collection: collectionID, canWrite: store.canWrite) { isOver in
+                if isOver {
+                    dropTarget = collectionID
+                } else if dropTarget == collectionID {
+                    dropTarget = nil
+                }
+            } drop: { bookmarks, collections in
+                let action = LibraryDrop(target: .item(.collection(collectionID)), store: store, prompts: prompts)
+                Task {
+                    if !bookmarks.isEmpty { await action.bookmarks(bookmarks) }
+                    for id in collections { await action.collection(id) }
+                }
+            }
+        }
+    }
+}
+
 /// Takes drops on a collection chip in AppKit, not with SwiftUI's `onDrop`, which never sees the
 /// drag images: over a collection that takes the drop, the dragged cards shrink to half, as they
 /// do over a sidebar row (whose outline view does this itself), and grow back off it.

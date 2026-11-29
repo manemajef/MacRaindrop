@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The inspector's text fields, for keyboard focus.
-enum InspectorFieldID: Hashable {
+nonisolated enum InspectorFieldID: Hashable, Sendable {
     case title, excerpt, note, link
 }
 
@@ -110,4 +110,28 @@ struct InspectorRowIcon: View {
             .frame(width: 20)
             .accessibilityHidden(true)
     }
+}
+
+/// A form row's label as Reminders draws them: a gray icon in a fixed-width column, so the icons
+/// of every row line up, then the title.
+struct InspectorRowLabel: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        Label {
+            // Primary even when the row's value is styled otherwise, like the URL's gray.
+            Text(title).foregroundStyle(Color.fieldPrimary)
+        } icon: {
+            InspectorRowIcon(systemImage: systemImage)
+        }
+    }
+}
+
+extension Color {
+    // Concrete NSColor-backed colors for editable fields: AppKit's field editor ignores
+    // hierarchical SwiftUI styles like `.secondary`, turning text primary while and after editing.
+    static let fieldPrimary = Color(nsColor: .labelColor)
+    static let fieldSecondary = Color(nsColor: .secondaryLabelColor)
+    static let fieldTertiary = Color(nsColor: .tertiaryLabelColor)
 }

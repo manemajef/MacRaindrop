@@ -69,7 +69,7 @@ struct ContentView: View {
                 bookmarks
                     // A floor for the grid, so the sidebar and inspector can't squeeze it to a
                     // sliver. The window can't shrink below it; the sidebar can still collapse.
-                    .frame(minWidth: GridMetrics.minWidth)
+                    .frame(minWidth: GridView.Style.minWidth)
                     .toolbar { toolbar }
             }
         }

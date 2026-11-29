@@ -13,7 +13,7 @@ struct SectionHeader: View {
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, GridMetrics.inset)
+        .padding(.horizontal, GridView.Style.inset)
         .padding(.bottom, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .accessibilityElement(children: .combine)

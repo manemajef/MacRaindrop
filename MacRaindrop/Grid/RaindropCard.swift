@@ -2,105 +2,148 @@ import SwiftUI
 
 /// A card in the style of Raindrop's iOS grid: cover, title, excerpt, tags, then source and date.
 struct RaindropCard: View {
+    private enum Style {
+        static let coverHeight: CGFloat = 150
+        static let cornerRadius: CGFloat = 12
+        static let selectionBorderWidth: CGFloat = 3
+
+        static let contentInsets = EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10)
+        static let contentSpacing: CGFloat = 5
+        static let pillRowTopPadding: CGFloat = 4
+        static let pillSpacing: CGFloat = 4
+        static let footerTopPadding: CGFloat = 6
+        static let footerSpacing: CGFloat = 5
+
+        static let titleFont: Font = .headline
+        static let excerptFont: Font = .subheadline
+        static let footerFont: Font = .caption
+
+        static let titleLines = 2
+        static let excerptLines = 2
+    }
+
     let raindrop: Raindrop
     let isSelected: Bool
     /// A write to this raindrop is waiting for the server.
     var isPending = false
-    /// The collection the raindrop is in, shown in place of the date. Nil where every card is in
-    /// the same collection, so it would say nothing.
+    /// The collection the raindrop is in. Nil where every card is in the same collection.
     var collectionTitle: String?
-    static let coverHeight: CGFloat = 150
-    static let titleLines = 2
-    static let excerptLines = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear
-                .frame(height: Self.coverHeight)
-                .overlay { CoverImage(url: raindrop.coverURL, kind: raindrop.type) }
-                // Only trims the filled image to its frame; the card's shape rounds the top corners.
-                .clipped()
+            CardCover(url: raindrop.coverURL, kind: raindrop.type, height: Style.coverHeight)
 
-            // A card is as tall as its text; the grid stretches shorter cards to their row's
-            // tallest, and the spacer keeps the footer at the bottom.
-            VStack(alignment: .leading, spacing: 5) {
+            // A card is as tall as its content; the grid stretches shorter cards to their row's
+            // tallest, and the bottom-aligned footer frame absorbs the extra height.
+            VStack(alignment: .leading, spacing: Style.contentSpacing) {
                 Text(raindrop.title)
-                    .font(.headline)
+                    .font(Style.titleFont)
                     // Without an excerpt, the title gets one more line.
-                    .lineLimit(raindrop.excerpt.isEmpty ? Self.titleLines + 1 : Self.titleLines)
-                    .layoutPriority(1)
+                    .lineLimit(raindrop.excerpt.isEmpty ? Style.titleLines + 1 : Style.titleLines)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if !raindrop.excerpt.isEmpty {
                     Text(raindrop.excerpt)
-                        .font(.subheadline)
+                        .font(Style.excerptFont)
                         .foregroundStyle(.secondary)
-                        .lineLimit(Self.excerptLines)
-                }
-                
-
-
-                if (!raindrop.tags.isEmpty ||  collectionTitle != nil)  {
-                    Spacer(minLength: 2)
-                        .frame(maxHeight: 4)
-                    // A pill's height, holding the line however many pills overflow it.
-                    Pill("#")
-                        .hidden()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(alignment: .leading) {
-                            HStack(spacing: 4) {
-                                if let collectionTitle {
-                                    Pill { CollectionLabel(title: collectionTitle, raindrop: raindrop) }
-                                        .foregroundStyle(.secondary)
-                                        
-                                }
-                                TagList(tags: raindrop.tags)
-                            }
-                            .fixedSize()
-                        }
-                        .clipped()
+                        .lineLimit(Style.excerptLines)
                         .fixedSize(horizontal: false, vertical: true)
-                        .controlSize(.regular)
                 }
 
-                Spacer(minLength: 0)
+                if !raindrop.tags.isEmpty || (collectionTitle != nil && false) {
+                    CardPillRow(
+                        raindrop: raindrop,
+                        collectionTitle: collectionTitle,
+                        spacing: Style.pillSpacing
+                    )
+                    .padding(.top, Style.pillRowTopPadding)
+                }
 
-                footer
-                    .padding(.top, 2)
+                CardFooter(raindrop: raindrop, spacing: Style.footerSpacing, collectionTitle: collectionTitle)
+                    .font(Style.footerFont)
+                    .padding(.top, raindrop.tags.isEmpty ?  Style.footerTopPadding + 2 : Style.footerTopPadding)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .layoutPriority(-1)
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 8)
-            .padding(.bottom, 10)
+            .padding(Style.contentInsets)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(.background.secondary)
-        .clipShape(.rect(cornerRadius: 12))
+        .clipShape(.rect(cornerRadius: Style.cornerRadius))
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: 12).strokeBorder(.tint, lineWidth: 3)
+                RoundedRectangle(cornerRadius: Style.cornerRadius)
+                    .strokeBorder(.tint, lineWidth: Style.selectionBorderWidth)
             }
         }
         .overlay(alignment: .topTrailing) {
             if isPending {
-                ProgressView()
-                    .controlSize(.small)
-                    .padding(6)
-                    .background(.regularMaterial, in: .circle)
-                    .padding(8)
+                CardPendingBadge()
             }
         }
-        .contentShape(.rect(cornerRadius: 12))
+        .contentShape(.rect(cornerRadius: Style.cornerRadius))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
+}
 
-    private var footer: some View {
-        HStack(spacing: 5) {
+// MARK: - Subviews
+
+private struct CardCover: View {
+    let url: URL?
+    let kind: Raindrop.Kind
+    let height: CGFloat
+
+    var body: some View {
+        Color.clear
+            .frame(height: height)
+            .overlay { CoverImage(url: url, kind: kind) }
+            // Only trims the filled image to its frame; the card's shape rounds the top corners.
+            .clipped()
+    }
+}
+
+/// A single horizontal row of pills that clips overflowing items without expanding the card's height.
+private struct CardPillRow: View {
+    let raindrop: Raindrop
+    let collectionTitle: String?
+    let spacing: CGFloat
+
+    var body: some View {
+        // A hidden pill establishes one pill's height regardless of how many pills overflow.
+        Pill("#")
+            .hidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .leading) {
+                HStack(spacing: spacing) {
+//                    if let collectionTitle {
+//                        Pill { CollectionLabel(title: collectionTitle, raindrop: raindrop) }
+//                            .foregroundStyle(.secondary)
+//                    }
+                    TagList(tags: raindrop.tags)
+                }
+                .fixedSize()
+            }
+            .clipped()
+            .fixedSize(horizontal: false, vertical: true)
+            .controlSize(.regular)
+    }
+}
+
+private struct CardFooter: View {
+    let raindrop: Raindrop
+    let spacing: CGFloat
+    var collectionTitle: String?
+
+    var body: some View {
+        HStack(spacing: spacing) {
             Image(systemName: raindrop.type.systemImage)
                 .accessibilityLabel(raindrop.type.label)
             Text(raindrop.domain)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                
             Spacer(minLength: 4)
             if raindrop.broken {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -112,20 +155,32 @@ struct RaindropCard: View {
                     .foregroundStyle(.pink)
                     .accessibilityLabel("Favorite")
             }
-            if false {
-                if let collectionTitle {
-                    CollectionLabel(title: collectionTitle, raindrop: raindrop)
-                } else {
-                    Text(raindrop.created, format: .shortDay)
-                }
+            if let collectionTitle {
+                Pill { CollectionLabel(title: collectionTitle, raindrop: raindrop) }
+                    .foregroundStyle(.secondary)
+                    .controlSize(.small)
+                    
+                
             } else {
+                
                 Text(raindrop.created, format: .shortDay)
             }
         }
-        .font(.caption)
         .foregroundStyle(.secondary)
     }
 }
+
+private struct CardPendingBadge: View {
+    var body: some View {
+        ProgressView()
+            .controlSize(.small)
+            .padding(6)
+            .background(.regularMaterial, in: .circle)
+            .padding(8)
+    }
+}
+
+// MARK: - Previews
 
 #Preview("Variants") {
     let all = LibraryStore.preview.raindrops(in: .all)
@@ -133,7 +188,7 @@ struct RaindropCard: View {
     let tagged = all.first { !$0.tags.isEmpty } ?? all[0]
     let noExcerpt = all.first { $0.excerpt.isEmpty } ?? all[1]
     let favorite = all.first { $0.important } ?? all[2]
-    Grid(horizontalSpacing: GridMetrics.columnSpacing, verticalSpacing: GridMetrics.rowSpacing) {
+    Grid(horizontalSpacing: GridView.Style.columnSpacing, verticalSpacing: GridView.Style.rowSpacing) {
         GridRow {
             RaindropCard(raindrop: tagged, isSelected: false)
             RaindropCard(raindrop: noExcerpt, isSelected: false)
@@ -145,20 +200,20 @@ struct RaindropCard: View {
             RaindropCard(raindrop: all[5], isSelected: false, collectionTitle: "Reading")
         }
     }
-    .frame(width: 3 * 200 + 2 * GridMetrics.columnSpacing)
-    .padding(GridMetrics.inset)
+    .frame(width: 3 * 200 + 2 * GridView.Style.columnSpacing)
+    .padding(GridView.Style.inset)
 }
 
 #Preview("Narrowest and Widest") {
     let raindrop = LibraryStore.preview.raindrops(in: .all).first { !$0.tags.isEmpty }!
     // Cards stretch from the minimum up to just short of the width where another column fits.
     // With two columns that's (3 × minimum + spacing) / 2.
-    let widest = (3 * GridMetrics.minCardWidth + GridMetrics.columnSpacing) / 2
-    HStack(alignment: .top, spacing: GridMetrics.columnSpacing) {
+    let widest = (3 * GridView.Style.minCardWidth + GridView.Style.columnSpacing) / 2
+    HStack(alignment: .top, spacing: GridView.Style.columnSpacing) {
         RaindropCard(raindrop: raindrop, isSelected: false)
-            .frame(width: GridMetrics.minCardWidth)
+            .frame(width: GridView.Style.minCardWidth)
         RaindropCard(raindrop: raindrop, isSelected: false)
             .frame(width: widest)
     }
-    .padding(GridMetrics.inset)
+    .padding(GridView.Style.inset)
 }
