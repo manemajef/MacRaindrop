@@ -127,6 +127,13 @@ final class QuickSearchController {
         case (126, _), (35, true): model.moveSelection(by: -1) // ↑, ⌃P
         case (36, _), (76, _):                                // Return, Enter
             if modifiers.contains(.command) { model.revealSelected() } else { model.openSelected() }
+        // ⌘⌫: the Bookmark menu binds ⌘⌫ to Move to Trash, which otherwise steals it from the field.
+        case (51, _) where modifiers.intersection([.command, .option, .control, .shift]) == .command:
+            if let editor = panel.firstResponder as? NSTextView {
+                editor.deleteToBeginningOfLine(nil)
+            } else {
+                model.query = ""
+            }
         default: return false
         }
         return true
