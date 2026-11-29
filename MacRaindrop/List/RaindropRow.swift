@@ -12,7 +12,7 @@ struct RaindropRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             CoverImage(url: raindrop.coverURL, kind: raindrop.type)
-                .frame(width: 72, height: 54)
+                .frame(width: 60, height: 54)
                 .clipShape(.rect(cornerRadius: 6))
                 .overlay {
                     if isPending {
@@ -42,13 +42,18 @@ struct RaindropRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
+                if !raindrop.tags.isEmpty {
+                    TagList(tags: raindrop.tags)
+                        .controlSize(.small)
+                }
+                Spacer(minLength: 0)
 
                 HStack(spacing: 6) {
-                    Label(raindrop.type.label, systemImage: raindrop.type.systemImage)
-                        .labelStyle(.iconOnly)
+                    Image(systemName: raindrop.type.systemImage)
+                  
                     Text(raindrop.domain)
                     Text("·")
-                    if let collectionTitle {
+                    if let collectionTitle  {
                         CollectionLabel(title: collectionTitle, raindrop: raindrop)
                     } else {
                         Text(raindrop.created, format: .relativeNamed)
@@ -61,14 +66,15 @@ struct RaindropRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.tertiary)
+//                .frame(maxHeight: .infinity, alignment: .bottom)
+//                .layoutPriority(-1)
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading]}
 
-                if !raindrop.tags.isEmpty {
-                    TagList(tags: raindrop.tags)
-                        .controlSize(.small)
-                }
+                
             }
         }
         .padding(.vertical, 4)
+        
     }
 }
 
