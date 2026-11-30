@@ -28,10 +28,6 @@ struct ContentView: View {
             .navigationTitle(title)
             .navigationSubtitle(store.phase == .loaded ? "\(raindrops.count) bookmarks" : "")
             .searchable(text: $navigation.searchText, prompt: "Search \(navigation.location.map(store.title(for:)) ?? "Bookmarks")")
-            .inspector(isPresented: $showInspector) {
-                inspector
-                    .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
-            }
             // Bookmarks that leave the list (trashed, moved elsewhere) leave the selection too.
             .onChange(of: raindrops.map(\.id)) { _, visible in
                 navigation.selection.formIntersection(visible)
@@ -41,7 +37,9 @@ struct ContentView: View {
 
     // MARK: Layout
 
-    /// Three columns in list mode, two in cards mode. The inspector sits outside both.
+    /// Three columns in list mode, two in cards mode. The inspector belongs to the last column:
+    /// wrapped around the whole split view, toggling it flickered the toolbar and, in list mode,
+    /// left the toolbar no longer blending into the page beneath it.
     ///
     /// Only the sidebar and the list get column widths. The last column is whatever is left:
     /// giving it an ideal or max width too makes the split view fight the window over who
@@ -60,8 +58,10 @@ struct ContentView: View {
                     .navigationSplitViewColumnWidth(min: 300, ideal: 320, max: 440)
             } detail: {
                 detail
-                    .toolbar { toolbar }
                     .ignoresSafeArea()
+                    .withInspector(isPresented: $showInspector) { inspector }
+                    .ignoresSafeArea()
+                    .toolbar { toolbar }
             }
         case .cards:
             NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -71,6 +71,7 @@ struct ContentView: View {
                     // A floor for the grid, so the sidebar and inspector can't squeeze it to a
                     // sliver. The window can't shrink below it; the sidebar can still collapse.
                     .frame(minWidth: GridView.Style.minWidth)
+                    .withInspector(isPresented: $showInspector) { inspector }
                     .toolbar { toolbar }
             }
         }
@@ -123,6 +124,15 @@ struct ContentView: View {
             ContentUnavailableView("\(navigation.selection.count) Bookmarks Selected", systemImage: "square.stack")
         } else {
             ContentUnavailableView("No Bookmark Selected", systemImage: "bookmark")
+        }
+    }
+}
+
+private extension View {
+    func withInspector(isPresented: Binding<Bool>, @ViewBuilder content: () -> some View) -> some View {
+        inspector(isPresented: isPresented) {
+            content()
+                .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
         }
     }
 }
