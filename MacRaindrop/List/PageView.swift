@@ -30,6 +30,12 @@ private struct RaindropWebView: View {
             .onChange(of: url, initial: true) {
                 page.load(URLRequest(url: url))
             }
+            // Leaving list mode doesn't free the page right away, and a playing video kept
+            // playing behind the cards. A blank page stops its media and network.
+            .onDisappear {
+                page.stopLoading()
+                page.load(html: "")
+            }
     }
 }
 
