@@ -128,8 +128,15 @@ final class LibraryStore {
 
     /// Shows the cached library immediately, then syncs in the background.
     func load() async {
-        if phase == .idle { reloadFromCache() }
+        showCachedLibrary()
         await sync()
+    }
+
+    /// Fills the store from the cache, if it hasn't loaded yet. The session calls it as it makes
+    /// the store, so the first window's first frame already has the sidebar and bookmarks: loading
+    /// from a view's `.task` drew one empty frame first, and the sidebar popped in.
+    func showCachedLibrary() {
+        if phase == .idle { reloadFromCache() }
     }
 
     /// Syncs unless offline, already syncing, or synced less than `interval` ago.

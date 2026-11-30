@@ -15,6 +15,7 @@ final class AppSession {
 
     init() {
         let initial = RaindropServices.makeDefault().map { LibraryStore(service: $0) }
+        initial?.showCachedLibrary()
         store = initial
         syncScheduler.attach(to: initial)
     }
@@ -54,6 +55,7 @@ final class AppSession {
         if let store, store.service is RaindropAPIService {
             store.clearCache()
         }
+        newStore?.showCachedLibrary()
         store = newStore
         syncScheduler.attach(to: newStore)
     }
