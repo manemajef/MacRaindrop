@@ -3,7 +3,7 @@ import SwiftUI
 /// A card in the style of Raindrop's iOS grid: cover, title, excerpt, tags, then source and date.
 struct RaindropCard: View {
     private enum Style {
-        static let coverHeight: CGFloat = 150
+        static let coverHeight: CGFloat = 120
         static let cornerRadius: CGFloat = 12
         static let selectionBorderWidth: CGFloat = 3
 
@@ -28,6 +28,16 @@ struct RaindropCard: View {
     var isPending = false
     /// The collection the raindrop is in. Nil where every card is in the same collection.
     var collectionTitle: String?
+    var titleLines: Int {
+        if raindrop.tags.isEmpty {
+            return raindrop.excerpt.isEmpty ? Style.titleLines + 1: Style.titleLines
+        }
+        if raindrop.excerpt.isEmpty {
+            return Style.titleLines
+            
+        }
+        return Style.titleLines - 1
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -39,14 +49,14 @@ struct RaindropCard: View {
                 Text(raindrop.title)
                     .font(Style.titleFont)
                     // Without an excerpt, the title gets one more line.
-                    .lineLimit(raindrop.excerpt.isEmpty ? Style.titleLines + 1 : Style.titleLines)
+                    .lineLimit(raindrop.excerpt.isEmpty && raindrop.tags.isEmpty ? Style.titleLines + 1 : Style.titleLines)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if !raindrop.excerpt.isEmpty {
                     Text(raindrop.excerpt)
                         .font(Style.excerptFont)
                         .foregroundStyle(.secondary)
-                        .lineLimit(Style.excerptLines)
+                        .lineLimit(raindrop.tags.isEmpty ? Style.excerptLines: Style.excerptLines - 1)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
