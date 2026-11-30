@@ -12,6 +12,18 @@ struct ListView: View {
     private var selected: [Raindrop] { raindrops.filter { selection.contains($0.id) } }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            list
+                // Coming from cards, the selection carries over: show it rather than the top.
+                .onAppear {
+                    if let first = raindrops.first(where: { selection.contains($0.id) }) {
+                        proxy.scrollTo(first.id, anchor: .center)
+                    }
+                }
+        }
+    }
+
+    private var list: some View {
         List(raindrops, selection: $selection) { raindrop in
             RaindropRow(raindrop: raindrop, isPending: store.pendingIDs.contains(raindrop.id),
                         collectionTitle: showsCollectionLabel ? store.collectionTitle(for: raindrop.collectionID) : nil)

@@ -108,6 +108,15 @@ final class GridController {
         return QuickLookItems(urls: shown.compactMap(\.url), current: current)
     }
 
+    /// Picks up a selection made elsewhere (the list, before switching to cards): the arrow keys
+    /// move from it rather than from the first card. Returns the card to scroll to.
+    func adopt(_ selection: Set<Raindrop.ID>, in raindrops: [Raindrop]) -> Raindrop.ID? {
+        guard cursor == nil, let first = raindrops.first(where: { selection.contains($0.id) }) else { return nil }
+        anchor = first.id
+        cursor = first.id
+        return first.id
+    }
+
     /// A selected card currently on screen to keep anchored during a width reflow.
     func reflowAnchor(for selection: Set<Raindrop.ID>) -> Raindrop.ID? {
         let shown = visibleIDs.filter(selection.contains)
@@ -227,6 +236,11 @@ private struct GridBehaviorModifier: ViewModifier {
             .onChange(of: selection) { controller.keys.view?.reloadPreview() }
             .onChange(of: raindrops) { controller.keys.view?.reloadPreview() }
             .onDisappear { controller.keys.view?.closePreview() }
+            .onAppear {
+                if let id = controller.adopt(selection, in: raindrops) {
+                    position.scrollTo(id: id, anchor: .center)
+                }
+            }
     }
 
     private func openSelection() {
