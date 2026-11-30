@@ -114,30 +114,31 @@ private struct CardCover: View {
     }
 }
 
-/// A single horizontal row of pills that clips overflowing items without expanding the card's height.
+/// A single horizontal row of pills, one pill high. Tags that don't fit scroll sideways rather
+/// than being cut off; a row that fits stays a plain stack, so most cards carry no scroll view.
 private struct CardPillRow: View {
     let raindrop: Raindrop
     let collectionTitle: String?
     let spacing: CGFloat
 
     var body: some View {
-        // A hidden pill establishes one pill's height regardless of how many pills overflow.
-        Pill("#")
-            .hidden()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .leading) {
-                HStack(spacing: spacing) {
-//                    if let collectionTitle {
-//                        Pill { CollectionLabel(title: collectionTitle, raindrop: raindrop) }
-//                            .foregroundStyle(.secondary)
-//                    }
-                    TagList(tags: raindrop.tags)
-                }
-                .fixedSize()
+        ViewThatFits(in: .horizontal) {
+            tags
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView(.horizontal) {
+                tags
             }
-            .clipped()
-            .fixedSize(horizontal: false, vertical: true)
-            .controlSize(.regular)
+            .scrollIndicators(.never)
+            // Fades the trailing edge, so the row reads as continuing past it.
+            .scrollEdgeEffectStyle(.soft, for: .trailing)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .controlSize(.regular)
+    }
+
+    private var tags: some View {
+        TagList(tags: raindrop.tags)
+            .fixedSize()
     }
 }
 
