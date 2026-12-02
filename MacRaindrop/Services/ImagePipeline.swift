@@ -5,6 +5,12 @@ import ImageIO
 import Synchronization
 import UniformTypeIdentifiers
 
+/// A decoded cover thumbnail paired with its extracted background tint.
+nonisolated struct LoadedCover: @unchecked Sendable {
+    let image: CGImage
+    let tint: CoverTint?
+}
+
 /// Loads cover images as small, already-decoded thumbnails, and keeps them.
 ///
 /// Covers are usually full-size page images, far larger than a card. Each one is downloaded
@@ -20,12 +26,10 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
     static let maxPixelSize = 640
 
     private final class CachedCover: NSObject {
-        let image: CGImage
-        let tint: CoverTint?
+        let value: LoadedCover
 
-        init(image: CGImage, tint: CoverTint?) {
-            self.image = image
-            self.tint = tint
+        init(_ value: LoadedCover) {
+            self.value = value
         }
     }
 
@@ -45,10 +49,9 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
     private let directory: URL
 
     private init() {
-        // Decoded thumbnails are about 1 MB each, so this keeps around two screens of cards.
-        // Anything older comes back from the disk copy in a few milliseconds, never the network,
-        // and prefetching reads it before its card scrolls into view.
-        memory.totalCostLimit = 96 * 1024 * 1024
+        // Decoded thumbnails are about 1 MB each, so 192 MB keeps ~200 covers warm in memory
+        // during fast scrolling without re-decoding from disk.
+        memory.totalCostLimit = 192 * 1024 * 1024
 
         // The originals are never needed again once downsampled, so they aren't cached.
         let configuration = URLSessionConfiguration.default
@@ -61,14 +64,19 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
+    /// The decoded thumbnail and tint, if already in memory. Cheap enough to call from a view's body.
+    func cachedCover(for url: URL) -> LoadedCover? {
+        memory.object(forKey: url as NSURL)?.value
+    }
+
     /// The thumbnail, if it's already in memory. Cheap enough to call from a view's body.
     func cachedImage(for url: URL) -> CGImage? {
-        memory.object(forKey: url as NSURL)?.image
+        cachedCover(for: url)?.image
     }
 
     /// The extracted background tint, if the cover is already in memory.
     func cachedTint(for url: URL) -> CoverTint? {
-        memory.object(forKey: url as NSURL)?.tint
+        cachedCover(for: url)?.tint
     }
 
     /// The thumbnail, from memory, disk or the network. Nil when the cover can't be loaded.
@@ -81,8 +89,9 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
         await cover(for: url)?.tint
     }
 
-    private func cover(for url: URL) async -> CachedCover? {
-        if let cached = memory.object(forKey: url as NSURL) { return cached }
+    /// Both the thumbnail and its extracted background tint in one load.
+    func cover(for url: URL) async -> LoadedCover? {
+        if let cached = memory.object(forKey: url as NSURL) { return cached.value }
         if failures.withLock({ $0.contains(url) }) { return nil }
 
         let task = loads.withLock { loads in
@@ -101,7 +110,7 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
             loads.withLock { loads in
                 if loads[url]?.task == task { loads[url] = nil }
             }
-            return cached
+            return cached?.value
         } onCancel: {
             loads.withLock { loads in
                 guard var load = loads[url], load.task == task else { return }
@@ -168,7 +177,7 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
 
     @discardableResult
     private func remember(_ image: CGImage, for url: URL) -> CachedCover {
-        let cached = CachedCover(image: image, tint: CoverTint.extract(from: image))
+        let cached = CachedCover(LoadedCover(image: image, tint: CoverTint.extract(from: image)))
         memory.setObject(cached, forKey: url as NSURL, cost: image.bytesPerRow * image.height)
         return cached
     }

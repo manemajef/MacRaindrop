@@ -1,10 +1,23 @@
 import SwiftUI
 
+/// A cover already managed by an enclosing container (such as `dynamicBackground`), so `CoverImage`
+/// shares that single load and updates on the same frame instead of spawning a second task.
+struct PreloadedCover {
+    let url: URL
+    let image: CGImage?
+}
+
+extension EnvironmentValues {
+    @Entry var preloadedCover: PreloadedCover? = nil
+}
+
 /// A raindrop's cover image, falling back to a type icon while loading or when there is none.
 ///
 /// Covers come from `ImagePipeline`. One already in memory shows on the first frame, with no
 /// placeholder in between, so cards scrolled back into view or rebuilt by a resize don't flash.
 struct CoverImage: View {
+    @Environment(\.preloadedCover) private var preloadedCover
+
     let url: URL?
     let kind: Raindrop.Kind
     var contentMode: ContentMode = .fill
@@ -15,8 +28,13 @@ struct CoverImage: View {
     /// The last cover loaded, with its URL, so a stale one never shows after `url` changes.
     @State private var loaded: (url: URL, image: CGImage)?
 
+    private var isExternallyManaged: Bool {
+        url != nil && preloadedCover?.url == url
+    }
+
     private var image: CGImage? {
         guard let url else { return nil }
+        if let preloadedCover, preloadedCover.url == url { return preloadedCover.image }
         if let loaded, loaded.url == url { return loaded.image }
         return ImagePipeline.shared.cachedImage(for: url)
     }
@@ -45,10 +63,9 @@ struct CoverImage: View {
             }
         }
         .task(id: url) {
-            // Holding the image here too keeps it on screen if the memory cache evicts it.
-            guard let url, loaded?.url != url else { return }
-            if let image = await ImagePipeline.shared.image(for: url) {
-                loaded = (url, image)
+            guard let url, !isExternallyManaged, image == nil else { return }
+            if let fetched = await ImagePipeline.shared.image(for: url) {
+                loaded = (url, fetched)
             }
         }
     }

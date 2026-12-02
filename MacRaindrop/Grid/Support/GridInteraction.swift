@@ -9,8 +9,17 @@ import SwiftUI
 /// selection, arrow keys, Return, Space (Quick Look), Escape, Delete, Copy, and Select All.
 @Observable
 final class GridController {
+    struct ScrollRequest: Equatable {
+        let token = UUID()
+        let id: Raindrop.ID
+        let anchor: UnitPoint?
+        let animated: Bool
+    }
+
     /// The selected collection. Collection selection is singular and never mixed with bookmarks.
     var selectedCollection: RaindropCollection.ID?
+    /// Observed only by `GridScrollAnchorModifier` so scrolling never invalidates the rest of the grid.
+    var scrollRequest: ScrollRequest?
 
     /// Where ⇧-click and ⇧-arrow extend the selection from.
     @ObservationIgnored var anchor: Raindrop.ID?
@@ -18,8 +27,21 @@ final class GridController {
     @ObservationIgnored var cursor: Raindrop.ID?
     /// The cards on screen, kept outside SwiftUI's observation so scrolling doesn't redraw the grid.
     @ObservationIgnored var visibleIDs: [Raindrop.ID] = []
+    /// Current grid viewport width, used to compute column counts for keyboard navigation and prefetching.
+    @ObservationIgnored var viewportWidth: CGFloat = 0
+    /// Cover URLs currently scheduled for background prefetching.
+    @ObservationIgnored private var prefetchedURLs: Set<URL> = []
     /// The AppKit view that takes keyboard focus for the grid.
     @ObservationIgnored let keys = GridKeys()
+
+    var columns: Int {
+        let available = max(1, viewportWidth - 2 * GridView.Style.inset)
+        return max(1, Int((available + GridView.Style.columnSpacing) / (GridView.Style.minCardWidth + GridView.Style.columnSpacing)))
+    }
+
+    func scrollTo(_ id: Raindrop.ID, anchor: UnitPoint? = nil, animated: Bool = false) {
+        scrollRequest = ScrollRequest(id: id, anchor: anchor, animated: animated)
+    }
 
     func click(
         _ id: Raindrop.ID,
@@ -122,6 +144,45 @@ final class GridController {
         let shown = visibleIDs.filter(selection.contains)
         return shown.first(where: { $0 == cursor }) ?? shown.first
     }
+
+    /// Updates visible card IDs and prefetches covers a few rows ahead and behind so cards
+    /// entering the viewport hit the memory cache on their first frame.
+    func updateVisible(_ ids: [Raindrop.ID], in raindrops: [Raindrop]) {
+        visibleIDs = ids
+        guard !ids.isEmpty, !raindrops.isEmpty else { return }
+
+        let visible = Set(ids)
+        var first = raindrops.count
+        var last = -1
+        for index in raindrops.indices where visible.contains(raindrops[index].id) {
+            if index < first { first = index }
+            if index > last { last = index }
+        }
+        guard first <= last else { return }
+
+        let row = max(columns, 1)
+        let start = max(0, first - row * 2)
+        let end = min(raindrops.count - 1, last + row * 4)
+
+        var wanted = Set<URL>()
+        for index in start...end where !visible.contains(raindrops[index].id) {
+            if let url = raindrops[index].coverURL {
+                wanted.insert(url)
+            }
+        }
+
+        let stale = prefetchedURLs.subtracting(wanted)
+        if !stale.isEmpty { ImagePipeline.shared.cancelPrefetch(Array(stale)) }
+        let fresh = wanted.subtracting(prefetchedURLs)
+        if !fresh.isEmpty { ImagePipeline.shared.prefetch(Array(fresh)) }
+        prefetchedURLs = wanted
+    }
+
+    func cancelPrefetches() {
+        guard !prefetchedURLs.isEmpty else { return }
+        ImagePipeline.shared.cancelPrefetch(Array(prefetchedURLs))
+        prefetchedURLs.removeAll()
+    }
 }
 
 // MARK: - View Modifiers
@@ -172,6 +233,27 @@ extension View {
     }
 }
 
+/// Owns `@State private var position` in isolation so SwiftUI's continuous scroll-position updates
+/// don't re-evaluate `GridBehaviorModifier` (key responder, drag container) on every row scroll.
+private struct GridScrollAnchorModifier: ViewModifier {
+    let controller: GridController
+    @State private var position = ScrollPosition(idType: Raindrop.ID.self)
+
+    func body(content: Content) -> some View {
+        content
+            // Keeps the top card in place while the grid reflows for a new width.
+            .scrollPosition($position, anchor: .top)
+            .onChange(of: controller.scrollRequest) { _, request in
+                guard let request else { return }
+                if request.animated {
+                    withAnimation { position.scrollTo(id: request.id, anchor: request.anchor) }
+                } else {
+                    position.scrollTo(id: request.id, anchor: request.anchor)
+                }
+            }
+    }
+}
+
 private struct GridBehaviorModifier: ViewModifier {
     @Environment(LibraryStore.self) private var store
     @Environment(ActionPrompts.self) private var prompts
@@ -182,29 +264,20 @@ private struct GridBehaviorModifier: ViewModifier {
     @Binding var selection: Set<Raindrop.ID>
     let openCollection: (RaindropCollection.ID) -> Void
 
-    @State private var position = ScrollPosition(idType: Raindrop.ID.self)
-    @State private var width: CGFloat = 0
-
-    private var columns: Int {
-        let available = max(1, width - 2 * GridView.Style.inset)
-        return max(1, Int((available + GridView.Style.columnSpacing) / (GridView.Style.minCardWidth + GridView.Style.columnSpacing)))
-    }
-
     private var selected: [Raindrop] {
         raindrops.filter { selection.contains($0.id) }
     }
 
     func body(content: Content) -> some View {
         content
-            // Keeps the top card in place while the grid reflows for a new width.
-            .scrollPosition($position, anchor: .top)
+            .modifier(GridScrollAnchorModifier(controller: controller))
             .onScrollTargetVisibilityChange(idType: Raindrop.ID.self, threshold: 0.95) {
-                controller.visibleIDs = $0
+                controller.updateVisible($0, in: raindrops)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
-                width = newWidth
+                controller.viewportWidth = newWidth
                 if let id = controller.reflowAnchor(for: selection) {
-                    position.scrollTo(id: id)
+                    controller.scrollTo(id)
                 }
             }
             .background {
@@ -213,11 +286,11 @@ private struct GridBehaviorModifier: ViewModifier {
                         if let scroll = controller.move(
                             direction,
                             extending: extending,
-                            columns: columns,
+                            columns: controller.columns,
                             raindrops: raindrops,
                             selection: &selection
                         ) {
-                            withAnimation { position.scrollTo(id: scroll.id, anchor: scroll.anchor) }
+                            controller.scrollTo(scroll.id, anchor: scroll.anchor, animated: true)
                         }
                     },
                     open: openSelection,
@@ -235,10 +308,13 @@ private struct GridBehaviorModifier: ViewModifier {
             // An open Quick Look panel follows the selection, as in Finder.
             .onChange(of: selection) { controller.keys.view?.reloadPreview() }
             .onChange(of: raindrops) { controller.keys.view?.reloadPreview() }
-            .onDisappear { controller.keys.view?.closePreview() }
+            .onDisappear {
+                controller.cancelPrefetches()
+                controller.keys.view?.closePreview()
+            }
             .onAppear {
                 if let id = controller.adopt(selection, in: raindrops) {
-                    position.scrollTo(id: id, anchor: .center)
+                    controller.scrollTo(id, anchor: .center)
                 }
             }
     }

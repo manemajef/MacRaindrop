@@ -2,7 +2,8 @@ import SwiftUI
 
 extension View {
     /// Fills the background with a tint extracted from the cover image at `url`, adapting the
-    /// subtree's color scheme so text and icons stay readable over it.
+    /// subtree's color scheme so text and icons stay readable over it. Shares the single cover
+    /// load with any nested `CoverImage` so image and background arrive on the same frame.
     /// Falls back to `.background.secondary` when there is no cover or while it loads.
     func dynamicBackground(from url: URL?) -> some View {
         modifier(DynamicBackgroundModifier(url: url))
@@ -13,17 +14,21 @@ private struct DynamicBackgroundModifier: ViewModifier {
     @Environment(\.colorScheme) private var systemColorScheme
 
     let url: URL?
-    @State private var loaded: (url: URL, tint: CoverTint)?
+    @State private var loaded: (url: URL, cover: LoadedCover)?
 
-    private var tint: CoverTint? {
+    private var cover: LoadedCover? {
         guard let url else { return nil }
-        if let loaded, loaded.url == url { return loaded.tint }
-        return ImagePipeline.shared.cachedTint(for: url)
+        if let loaded, loaded.url == url { return loaded.cover }
+        return ImagePipeline.shared.cachedCover(for: url)
     }
 
     func body(content: Content) -> some View {
+        let current = cover
+        let tint = current?.tint
+
         content
             .environment(\.colorScheme, tint.map { $0.isLight ? .light : .dark } ?? systemColorScheme)
+            .environment(\.preloadedCover, url.map { PreloadedCover(url: $0, image: current?.image) })
             .background {
                 if let tint {
                     tint.color
@@ -31,11 +36,10 @@ private struct DynamicBackgroundModifier: ViewModifier {
                     Rectangle().fill(.background.secondary)
                 }
             }
-            .animation(.easeInOut(duration: 0.2), value: tint)
             .task(id: url) {
-                guard let url, loaded?.url != url else { return }
-                if let tint = await ImagePipeline.shared.tint(for: url) {
-                    loaded = (url, tint)
+                guard let url, cover == nil else { return }
+                if let fetched = await ImagePipeline.shared.cover(for: url) {
+                    loaded = (url, fetched)
                 }
             }
     }
