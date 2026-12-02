@@ -87,11 +87,12 @@ private struct CardFooter: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: raindrop.type.systemImage)
-                .accessibilityLabel(raindrop.type.label)
-            Text(raindrop.domain)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            SiteLabel(raindrop, iconSize: 12)
+//            Image(systemName: raindrop.type.systemImage)
+//                .accessibilityLabel(raindrop.type.label)
+//            Text(raindrop.domain)
+//                .lineLimit(1)
+//                .truncationMode(.middle)
 
             Spacer(minLength: 4)
 

@@ -19,6 +19,7 @@ struct SiteLabel: View {
             Favicon(domain: domain, fallbackSymbol: fallbackSymbol)
                 .frame(width: iconSize, height: iconSize)
         }
+        .labelIconToTitleSpacing(iconSize / 2)
     }
 }
 
