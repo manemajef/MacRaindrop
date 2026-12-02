@@ -1,25 +1,13 @@
 import SwiftUI
 
 /// A card in the style of Raindrop's iOS grid: cover, title, excerpt, tags, then source and date.
+///
+/// Every card of a given width is the same height: the cover keeps a fixed aspect ratio, and the
+/// title, excerpt, and tag row share a fixed `bodyHeight` using standard `VStack` layout
+/// priorities (tags first, then title, then whatever lines remain for the excerpt).
 struct RaindropCard: View {
     private enum Style {
-        static let coverHeight: CGFloat = 120
         static let cornerRadius: CGFloat = 12
-        static let selectionBorderWidth: CGFloat = 3
-
-        static let contentInsets = EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10)
-        static let contentSpacing: CGFloat = 5
-        static let pillRowTopPadding: CGFloat = 4
-        static let pillSpacing: CGFloat = 4
-        static let footerTopPadding: CGFloat = 6
-        static let footerSpacing: CGFloat = 5
-
-        static let titleFont: Font = .headline
-        static let excerptFont: Font = .subheadline
-        static let footerFont: Font = .caption
-
-        static let titleLines = 2
-        static let excerptLines = 2
     }
 
     let raindrop: Raindrop
@@ -28,55 +16,45 @@ struct RaindropCard: View {
     var isPending = false
     /// The collection the raindrop is in. Nil where every card is in the same collection.
     var collectionTitle: String?
-    var titleLines: Int {
-        if raindrop.tags.isEmpty {
-            return raindrop.excerpt.isEmpty ? Style.titleLines + 1: Style.titleLines
-        }
-        if raindrop.excerpt.isEmpty {
-            return Style.titleLines
-            
-        }
-        return Style.titleLines - 1
-    }
+
+    /// Shared height for title, excerpt, and tags. At 76pt, a tagged card fits either 2 title + 1
+    /// excerpt line or 1 title + 2 excerpt lines; an untagged card fits 2 + 2 (or 1 + 3).
+    @ScaledMetric private var bodyHeight: CGFloat = 76
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CardCover(url: raindrop.coverURL, kind: raindrop.type, height: Style.coverHeight)
+            CoverImage(url: raindrop.coverURL, kind: raindrop.type)
+                .aspectHeight(5.0 / 3.0)
 
-            // A card is as tall as its content; the grid stretches shorter cards to their row's
-            // tallest, and the bottom-aligned footer frame absorbs the extra height.
-            VStack(alignment: .leading, spacing: Style.contentSpacing) {
-                Text(raindrop.title)
-                    .font(Style.titleFont)
-                    // Without an excerpt, the title gets one more line.
-                    .lineLimit(raindrop.excerpt.isEmpty && raindrop.tags.isEmpty ? Style.titleLines + 1 : Style.titleLines)
-                    .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(raindrop.title)
+                        .font(.headline)
+                        .lineLimit(raindrop.excerpt.isEmpty ? 3 : 2)
+                        .layoutPriority(1)
 
-                if !raindrop.excerpt.isEmpty {
-                    Text(raindrop.excerpt)
-                        .font(Style.excerptFont)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(raindrop.tags.isEmpty ? Style.excerptLines: Style.excerptLines - 1)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if !raindrop.excerpt.isEmpty {
+                        Text(raindrop.excerpt)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(3)
+                    }
+
+                    if !raindrop.tags.isEmpty {
+                        OverflowScrollRow {
+                            TagList(tags: raindrop.tags, spacing: 4)
+                                .controlSize(.small)
+                        }
+                        .padding(.top, 3)
+                        .layoutPriority(2)
+                    }
                 }
+                .frame(height: bodyHeight, alignment: .topLeading)
 
-                if !raindrop.tags.isEmpty || (collectionTitle != nil && false) {
-                    CardPillRow(
-                        raindrop: raindrop,
-                        collectionTitle: collectionTitle,
-                        spacing: Style.pillSpacing
-                    )
-                    .padding(.top, Style.pillRowTopPadding)
-                }
-
-                CardFooter(raindrop: raindrop, spacing: Style.footerSpacing, collectionTitle: collectionTitle)
-                    .font(Style.footerFont)
-                    .padding(.top, raindrop.tags.isEmpty ?  Style.footerTopPadding + 2 : Style.footerTopPadding)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .layoutPriority(-1)
+                CardFooter(raindrop: raindrop, collectionTitle: collectionTitle)
             }
-            .padding(Style.contentInsets)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(.background.secondary)
@@ -84,7 +62,7 @@ struct RaindropCard: View {
         .overlay {
             if isSelected {
                 RoundedRectangle(cornerRadius: Style.cornerRadius)
-                    .strokeBorder(.tint, lineWidth: Style.selectionBorderWidth)
+                    .strokeBorder(.tint, lineWidth: 3)
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -100,62 +78,22 @@ struct RaindropCard: View {
 
 // MARK: - Subviews
 
-private struct CardCover: View {
-    let url: URL?
-    let kind: Raindrop.Kind
-    let height: CGFloat
-
-    var body: some View {
-        Color.clear
-            .frame(height: height)
-            .overlay { CoverImage(url: url, kind: kind) }
-            // Only trims the filled image to its frame; the card's shape rounds the top corners.
-            .clipped()
-    }
-}
-
-/// A single horizontal row of pills, one pill high. Tags that don't fit scroll sideways rather
-/// than being cut off; a row that fits stays a plain stack, so most cards carry no scroll view.
-private struct CardPillRow: View {
-    let raindrop: Raindrop
-    let collectionTitle: String?
-    let spacing: CGFloat
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            tags
-                .frame(maxWidth: .infinity, alignment: .leading)
-            ScrollView(.horizontal) {
-                tags
-            }
-            .scrollIndicators(.never)
-            // Fades the trailing edge, so the row reads as continuing past it.
-            .scrollEdgeEffectStyle(.soft, for: .trailing)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .controlSize(.regular)
-    }
-
-    private var tags: some View {
-        TagList(tags: raindrop.tags)
-            .fixedSize()
-    }
-}
-
+/// The kind and domain at the leading end; broken, favorite, and the collection (or the date
+/// where every card is in the same collection) at the trailing end.
 private struct CardFooter: View {
     let raindrop: Raindrop
-    let spacing: CGFloat
     var collectionTitle: String?
 
     var body: some View {
-        HStack(spacing: spacing) {
+        HStack(spacing: 5) {
             Image(systemName: raindrop.type.systemImage)
                 .accessibilityLabel(raindrop.type.label)
             Text(raindrop.domain)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                
+
             Spacer(minLength: 4)
+
             if raindrop.broken {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
@@ -168,15 +106,12 @@ private struct CardFooter: View {
             }
             if let collectionTitle {
                 Pill { CollectionLabel(title: collectionTitle, raindrop: raindrop) }
-                    .foregroundStyle(.secondary)
                     .controlSize(.small)
-                    
-                
             } else {
-                
                 Text(raindrop.created, format: .shortDay)
             }
         }
+        .font(.caption)
         .foregroundStyle(.secondary)
     }
 }
@@ -193,38 +128,48 @@ private struct CardPendingBadge: View {
 
 // MARK: - Previews
 
-#Preview("Variants") {
-    let all = LibraryStore.preview.raindrops(in: .all)
-    // One of each kind the sample data has, then the selected and pending states.
-    let tagged = all.first { !$0.tags.isEmpty } ?? all[0]
-    let noExcerpt = all.first { $0.excerpt.isEmpty } ?? all[1]
-    let favorite = all.first { $0.important } ?? all[2]
-    Grid(horizontalSpacing: GridView.Style.columnSpacing, verticalSpacing: GridView.Style.rowSpacing) {
-        GridRow {
-            RaindropCard(raindrop: tagged, isSelected: false)
-            RaindropCard(raindrop: noExcerpt, isSelected: false)
-            RaindropCard(raindrop: favorite, isSelected: false)
-        }
-        GridRow {
-            RaindropCard(raindrop: all[3], isSelected: true)
-            RaindropCard(raindrop: all[4], isSelected: false, isPending: true)
-            RaindropCard(raindrop: all[5], isSelected: false, collectionTitle: "Reading")
-        }
-    }
-    .frame(width: 3 * 200 + 2 * GridView.Style.columnSpacing)
-    .padding(GridView.Style.inset)
+// The previews show cards through the real `GridView`, at widths it actually lays them out at,
+// so what the canvas shows is what the window shows: same columns, spacing, insets, background
+// and row stretching. A pending card can't be shown: only a write in flight makes one.
+
+/// A few cards that exercise the layout: with tags, without an excerpt, the longest title, and
+/// plain title and excerpt. Each bookmark at most once.
+@MainActor private func previewVariants(in store: LibraryStore) -> [Raindrop] {
+    let all = store.raindrops(in: .all)
+    let picks = [
+        all.first { !$0.tags.isEmpty },
+        all.first { $0.excerpt.isEmpty },
+        all.max { $0.title.count < $1.title.count },
+        all.first { $0.tags.isEmpty && !$0.excerpt.isEmpty },
+    ].compactMap(\.self)
+    var seen = Set<Raindrop.ID>()
+    return picks.filter { seen.insert($0.id).inserted }
 }
 
-#Preview("Narrowest and Widest") {
-    let raindrop = LibraryStore.preview.raindrops(in: .all).first { !$0.tags.isEmpty }!
-    // Cards stretch from the minimum up to just short of the width where another column fits.
-    // With two columns that's (3 × minimum + spacing) / 2.
-    let widest = (3 * GridView.Style.minCardWidth + GridView.Style.columnSpacing) / 2
-    HStack(alignment: .top, spacing: GridView.Style.columnSpacing) {
-        RaindropCard(raindrop: raindrop, isSelected: false)
-            .frame(width: GridView.Style.minCardWidth)
-        RaindropCard(raindrop: raindrop, isSelected: false)
-            .frame(width: widest)
-    }
-    .padding(GridView.Style.inset)
+#Preview("Narrowest") {
+    @Previewable @State var store = LibraryStore.preview
+    @Previewable @State var selection: Set<Raindrop.ID> = []
+    GridView(raindrops: previewVariants(in: store), selection: $selection)
+        .frame(width: GridView.Style.width(columns: 4, cardWidth: GridView.Style.minCardWidth), height: 320)
+        .previewEnvironment(store)
+}
+
+#Preview("Widest") {
+    @Previewable @State var store = LibraryStore.preview
+    @Previewable @State var selection: Set<Raindrop.ID> = []
+    GridView(raindrops: previewVariants(in: store), selection: $selection)
+        .frame(width: GridView.Style.width(columns: 2, cardWidth: GridView.Style.maxCardWidth), height: 560)
+        .previewEnvironment(store)
+}
+
+#Preview("Selected, Without Collection Labels") {
+    // The first card selected. In a single collection, cards show the date instead of the
+    // collection.
+    @Previewable @State var store = LibraryStore.preview
+    @Previewable @State var selection: Set<Raindrop.ID> = []
+    let variants = previewVariants(in: store)
+    GridView(raindrops: variants, selection: $selection, showsCollectionLabel: false)
+        .frame(width: GridView.Style.width(columns: 4, cardWidth: 200), height: 320)
+        .previewEnvironment(store)
+        .onAppear { selection = Set(variants.prefix(1).map(\.id)) }
 }

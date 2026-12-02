@@ -4,9 +4,11 @@ import SwiftUI
 /// screen's `controlSize` and `pillStyle`.
 struct TagList: View {
     let tags: [String]
+    /// Between pills.
+    var spacing: CGFloat = 4
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: spacing) {
             ForEach(tags, id: \.self) { tag in
                 Pill(tag)
             }
