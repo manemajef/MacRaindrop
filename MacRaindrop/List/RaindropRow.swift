@@ -45,13 +45,15 @@ struct RaindropRow: View {
                 if !raindrop.tags.isEmpty {
                     TagList(tags: raindrop.tags)
                         .controlSize(.small)
+                        .pillStyle(.frosted)
+                        .padding(.top, 3)
                 }
                 Spacer(minLength: 0)
 
                 HStack(spacing: 6) {
-                    Image(systemName: raindrop.type.systemImage)
-                  
-                    Text(raindrop.domain)
+//                    Image(systemName: raindrop.type.systemImage)
+//                    Text(raindrop.domain)
+                    SiteLabel(raindrop, iconSize: 10)
                     Text("·")
                     if let collectionTitle  {
                         CollectionLabel(title: collectionTitle, raindrop: raindrop)

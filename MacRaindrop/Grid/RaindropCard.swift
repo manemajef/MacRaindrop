@@ -28,10 +28,21 @@ struct RaindropCard: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(raindrop.title)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(raindrop.excerpt.isEmpty ? 3 : 2)
-                        .layoutPriority(1)
+                    HStack(alignment: .top){
+                        Text(raindrop.title)
+                            .font(.body.weight(.semibold))
+                            .lineLimit(raindrop.excerpt.isEmpty ? 3 : 2)
+                        if raindrop.important {
+                            Spacer(minLength: 0)
+                            Image(systemName: "heart.fill")
+                                .foregroundStyle(.pink)
+                                .imageScale(.small)
+                                .accessibilityLabel("Favorite")
+                        }
+                        
+                    }
+                    .layoutPriority(1)
+
 
                     if !raindrop.excerpt.isEmpty {
                         Text(raindrop.excerpt)
@@ -88,12 +99,6 @@ private struct CardFooter: View {
     var body: some View {
         HStack(spacing: 5) {
             SiteLabel(raindrop, iconSize: 12)
-//            Image(systemName: raindrop.type.systemImage)
-//                .accessibilityLabel(raindrop.type.label)
-//            Text(raindrop.domain)
-//                .lineLimit(1)
-//                .truncationMode(.middle)
-
             Spacer(minLength: 4)
 
             if raindrop.broken {
@@ -101,11 +106,11 @@ private struct CardFooter: View {
                     .foregroundStyle(.orange)
                     .accessibilityLabel("Broken link")
             }
-            if raindrop.important {
-                Image(systemName: "heart.fill")
-                    .foregroundStyle(.pink)
-                    .accessibilityLabel("Favorite")
-            }
+//            if raindrop.important {
+//                Image(systemName: "heart.fill")
+//                    .foregroundStyle(.pink)
+//                    .accessibilityLabel("Favorite")
+//            }
             if let collectionTitle {
                 
 //                Pill { CollectionLabel(title: collectionTitle, raindrop: raindrop) }
