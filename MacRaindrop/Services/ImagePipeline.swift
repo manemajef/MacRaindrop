@@ -19,13 +19,23 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
     /// The longest side of a thumbnail, in pixels: the widest card (about 310 pt) on a Retina display.
     static let maxPixelSize = 640
 
+    private final class CachedCover: NSObject {
+        let image: CGImage
+        let tint: CoverTint?
+
+        init(image: CGImage, tint: CoverTint?) {
+            self.image = image
+            self.tint = tint
+        }
+    }
+
     private struct Load {
-        let task: Task<CGImage?, Never>
+        let task: Task<CachedCover?, Never>
         /// Views still waiting for it. When the last one goes away, the download is cancelled.
         var waiters: Int
     }
 
-    private let memory = NSCache<NSURL, CGImage>()
+    private let memory = NSCache<NSURL, CachedCover>()
     private let loads = Mutex<[URL: Load]>([:])
     /// Covers that didn't load this session (gone, not an image), so scrolling past doesn't retry them.
     private let failures = Mutex<Set<URL>>([])
@@ -53,12 +63,26 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
 
     /// The thumbnail, if it's already in memory. Cheap enough to call from a view's body.
     func cachedImage(for url: URL) -> CGImage? {
-        memory.object(forKey: url as NSURL)
+        memory.object(forKey: url as NSURL)?.image
+    }
+
+    /// The extracted background tint, if the cover is already in memory.
+    func cachedTint(for url: URL) -> CoverTint? {
+        memory.object(forKey: url as NSURL)?.tint
     }
 
     /// The thumbnail, from memory, disk or the network. Nil when the cover can't be loaded.
     func image(for url: URL) async -> CGImage? {
-        if let image = cachedImage(for: url) { return image }
+        await cover(for: url)?.image
+    }
+
+    /// The extracted background tint, sharing the same load and cache as `image(for:)`.
+    func tint(for url: URL) async -> CoverTint? {
+        await cover(for: url)?.tint
+    }
+
+    private func cover(for url: URL) async -> CachedCover? {
+        if let cached = memory.object(forKey: url as NSURL) { return cached }
         if failures.withLock({ $0.contains(url) }) { return nil }
 
         let task = loads.withLock { loads in
@@ -73,11 +97,11 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
         }
 
         return await withTaskCancellationHandler {
-            let image = await task.value
+            let cached = await task.value
             loads.withLock { loads in
                 if loads[url]?.task == task { loads[url] = nil }
             }
-            return image
+            return cached
         } onCancel: {
             loads.withLock { loads in
                 guard var load = loads[url], load.task == task else { return }
@@ -114,11 +138,10 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
 
     // MARK: Loading
 
-    private func load(_ url: URL) async -> CGImage? {
+    private func load(_ url: URL) async -> CachedCover? {
         let file = fileURL(for: url)
         if let image = Self.decode(contentsOf: file) {
-            remember(image, for: url)
-            return image
+            return remember(image, for: url)
         }
 
         do {
@@ -131,9 +154,9 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
                 failures.withLock { _ = $0.insert(url) }
                 return nil
             }
-            remember(image, for: url)
+            let cached = remember(image, for: url)
             Self.write(image, to: file)
-            return image
+            return cached
         } catch {
             // A cancelled load (the card scrolled away) can be tried again later; anything else can't.
             if !Task.isCancelled, (error as? URLError)?.code != .cancelled {
@@ -143,8 +166,11 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
         }
     }
 
-    private func remember(_ image: CGImage, for url: URL) {
-        memory.setObject(image, forKey: url as NSURL, cost: image.bytesPerRow * image.height)
+    @discardableResult
+    private func remember(_ image: CGImage, for url: URL) -> CachedCover {
+        let cached = CachedCover(image: image, tint: CoverTint.extract(from: image))
+        memory.setObject(cached, forKey: url as NSURL, cost: image.bytesPerRow * image.height)
+        return cached
     }
 
     private func fileURL(for url: URL) -> URL {
@@ -186,5 +212,77 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
         guard let destination = CGImageDestinationCreateWithURL(file as CFURL, type.identifier as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
         CGImageDestinationFinalize(destination)
+    }
+}
+
+/// A card background tint extracted from a cover image, paired with whether dark ink reads best on it.
+nonisolated struct CoverTint: Sendable, Equatable {
+    let red: Double
+    let green: Double
+    let blue: Double
+    /// True when dark ink (`ColorScheme.light`) has better contrast over this tint.
+    let isLight: Bool
+
+    /// Averages the image in sRGB and shifts its lightness slightly (darker for light covers,
+    /// lighter for dark covers) to create a clean seam with the cover and preserve text contrast.
+    static func extract(from image: CGImage) -> CoverTint? {
+        var pixel: [UInt8] = [0, 0, 0, 0]
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: &pixel,
+                  width: 1,
+                  height: 1,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 4,
+                  space: colorSpace,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else { return nil }
+
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+
+        let alpha = Double(pixel[3]) / 255
+        guard alpha > 0.2 else { return nil }
+        let r = min(Double(pixel[0]) / 255 / alpha, 1)
+        let g = min(Double(pixel[1]) / 255 / alpha, 1)
+        let b = min(Double(pixel[2]) / 255 / alpha, 1)
+
+        return adjusted(r: r, g: g, b: b)
+    }
+
+    private static func adjusted(r: Double, g: Double, b: Double) -> CoverTint {
+        let luminance = relativeLuminance(r: r, g: g, b: b)
+        let isLight = luminance > 0.26
+
+        let (target, amount): (Double, Double)
+        if isLight {
+            // Slightly darker than a light cover, so white/bright covers keep a visible edge.
+            (target, amount) = (0, 0.12)
+        } else if luminance < 0.18 {
+            // Slightly lighter than a dark cover (e.g. black -> charcoal, dark green -> medium green).
+            (target, amount) = (1, luminance < 0.10 ? 0.11 : 0.08)
+        } else {
+            // Mid-dark covers: nudge slightly darker so white text keeps high contrast.
+            (target, amount) = (0, 0.10)
+        }
+
+        return CoverTint(
+            red: mix(r, target, amount),
+            green: mix(g, target, amount),
+            blue: mix(b, target, amount),
+            isLight: isLight
+        )
+    }
+
+    private static func relativeLuminance(r: Double, g: Double, b: Double) -> Double {
+        func linear(_ c: Double) -> Double {
+            c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
+    private static func mix(_ a: Double, _ b: Double, _ t: Double) -> Double {
+        a + (b - a) * t
     }
 }

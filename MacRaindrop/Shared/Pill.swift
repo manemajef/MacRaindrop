@@ -163,6 +163,7 @@ struct PillStyle: Sendable {
     fileprivate enum Kind: Sendable {
         case plain
         case fill
+        case frosted
         case glass(Glass)
     }
 
@@ -173,6 +174,9 @@ struct PillStyle: Sendable {
     /// The system's neutral fill, or a light wash of the pill's tint. Right for content such as
     /// cards and rows, where there's nothing behind the pill for glass to show.
     static let fill = PillStyle(kind: .fill)
+    /// Lightweight translucent white fill with a hairline border — the look of unfocused glass
+    /// without any blur cost. Adapts to `colorScheme` so pills stay legible on colored surfaces.
+    static let frosted = PillStyle(kind: .frosted)
     /// Regular Liquid Glass, tinted with the pill's tint. Right over covers and in the inspector.
     static let glass = PillStyle(kind: .glass(.regular))
     /// A particular glass, such as `.clear`. The pill's tint, if any, is added to it.
@@ -199,6 +203,8 @@ extension View {
 }
 
 private struct PillBackground: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
     let style: PillStyle
     let tint: Color?
     let isInteractive: Bool
@@ -213,6 +219,15 @@ private struct PillBackground: ViewModifier {
             } else {
                 content.background(.fill.tertiary, in: .capsule)
             }
+        case .frosted:
+            let fillOpacity = colorScheme == .light ? 0.28 : 0.09
+            let borderOpacity = colorScheme == .light ? 0.09 : 0.15
+            content
+                .background(.white.opacity(fillOpacity), in: .capsule)
+                .overlay {
+                    Capsule()
+                        .strokeBorder(.black.opacity(borderOpacity), lineWidth: 0.5)
+                }
         case .glass(let glass):
             if let tint {
                 content
@@ -229,7 +244,7 @@ private struct PillBackground: ViewModifier {
 
 #Preview("Styles and Sizes") {
     @Previewable @State var tags = ["design", "swiftui", "to-read"]
-    let styles: [(String, PillStyle)] = [("Fill", .fill), ("Glass", .glass)]
+    let styles: [(String, PillStyle)] = [("Fill", .fill), ("Frosted", .frosted), ("Glass", .glass)]
 
     VStack(alignment: .leading, spacing: 16) {
         ForEach(styles, id: \.0) { name, style in

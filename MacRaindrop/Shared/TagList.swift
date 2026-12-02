@@ -6,6 +6,8 @@ struct TagList: View {
     let tags: [String]
     /// Between pills.
     var spacing: CGFloat = 4
+    /// Tint for each pill's fill or glass. Pass `nil` for untinted neutral or clear-glass pills.
+    var tint: Color? = .accentColor
 
     var body: some View {
         HStack(spacing: spacing) {
@@ -13,7 +15,7 @@ struct TagList: View {
                 Pill(tag)
             }
         }
-        .pillTint(.accentColor)
+        .pillTint(tint)
         .foregroundStyle(.secondary)
     }
 }

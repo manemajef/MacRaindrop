@@ -24,7 +24,7 @@ struct RaindropCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             CoverImage(url: raindrop.coverURL, kind: raindrop.type)
-                .aspectHeight(5.0 / 3.0)
+                .aspectHeight(5.0 / 3.0, maxHeight: 130)
 
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -42,8 +42,9 @@ struct RaindropCard: View {
 
                     if !raindrop.tags.isEmpty {
                         OverflowScrollRow {
-                            TagList(tags: raindrop.tags, spacing: 4)
+                            TagList(tags: raindrop.tags, spacing: 4, tint: nil)
                                 .controlSize(.small)
+                                .pillStyle(.frosted)
                         }
                         .padding(.top, 3)
                         .layoutPriority(2)
@@ -57,7 +58,7 @@ struct RaindropCard: View {
             .padding(.vertical, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(.background.secondary)
+        .dynamicBackground(from: raindrop.coverURL)
         .clipShape(.rect(cornerRadius: Style.cornerRadius))
         .overlay {
             if isSelected {
@@ -105,8 +106,16 @@ private struct CardFooter: View {
                     .accessibilityLabel("Favorite")
             }
             if let collectionTitle {
-                Pill { CollectionLabel(title: collectionTitle, raindrop: raindrop) }
-                    .controlSize(.small)
+                
+//                Pill { CollectionLabel(title: collectionTitle, raindrop: raindrop) }
+//                    .controlSize(.small)
+//                    .layoutPriority(1)
+                HStack(spacing: 3){
+                    Image(systemName: "folder")
+                    Text(collectionTitle)
+                }
+                .layoutPriority(1)
+                
             } else {
                 Text(raindrop.created, format: .shortDay)
             }
