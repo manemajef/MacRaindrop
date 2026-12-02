@@ -29,13 +29,13 @@ struct RaindropCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(raindrop.title)
-                        .font(.headline)
+                        .font(.body.weight(.semibold))
                         .lineLimit(raindrop.excerpt.isEmpty ? 3 : 2)
                         .layoutPriority(1)
 
                     if !raindrop.excerpt.isEmpty {
                         Text(raindrop.excerpt)
-                            .font(.subheadline)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(3)
                     }
