@@ -10,6 +10,8 @@ struct RaindropCard: View {
         static let cornerRadius: CGFloat = 12
     }
 
+    @Environment(\.colorScheme) private var colorScheme
+
     let raindrop: Raindrop
     let isSelected: Bool
     /// A write to this raindrop is waiting for the server.
@@ -75,7 +77,22 @@ struct RaindropCard: View {
             if isSelected {
                 RoundedRectangle(cornerRadius: Style.cornerRadius)
                     .strokeBorder(.tint, lineWidth: 3)
+            } else {
+                RoundedRectangle(cornerRadius: Style.cornerRadius)
+                    .strokeBorder(.primary.opacity(colorScheme == .light ? 0.08 : 0.10), lineWidth: 0.5)
             }
+        }
+        .background {
+            // Cast the shadow from a plain shape rather than the clipped card subtree to avoid
+            // offscreen rasterization during fast scrolling.
+            RoundedRectangle(cornerRadius: Style.cornerRadius)
+                .fill(.background)
+                .padding(0.5)
+                .shadow(
+                    color: .black.opacity(colorScheme == .light ? 0.06 : 0.22),
+                    radius: 2,
+                    y: 1
+                )
         }
         .overlay(alignment: .topTrailing) {
             if isPending {
