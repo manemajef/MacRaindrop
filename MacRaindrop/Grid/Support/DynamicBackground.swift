@@ -16,6 +16,13 @@ private struct DynamicBackgroundModifier: ViewModifier {
     let url: URL?
     @State private var loaded: (url: URL, cover: LoadedCover)?
 
+    init(url: URL?) {
+        self.url = url
+        _loaded = State(initialValue: url.flatMap { url in
+            ImagePipeline.shared.cachedCover(for: url).map { (url, $0) }
+        })
+    }
+
     private var cover: LoadedCover? {
         guard let url else { return nil }
         if let loaded, loaded.url == url { return loaded.cover }
@@ -37,7 +44,7 @@ private struct DynamicBackgroundModifier: ViewModifier {
                 }
             }
             .task(id: url) {
-                guard let url, cover == nil else { return }
+                guard let url, loaded?.url != url else { return }
                 if let fetched = await ImagePipeline.shared.cover(for: url) {
                     loaded = (url, fetched)
                 }

@@ -44,7 +44,7 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
     /// Covers that didn't load this session (gone, not an image), so scrolling past doesn't retry them.
     private let failures = Mutex<Set<URL>>([])
     /// Loads started ahead of a card appearing, so they can be called off if it never does.
-    private let prefetches = Mutex<[URL: Task<Void, Never>]>([:])
+    private let prefetches = Mutex<[URL: (token: UUID, task: Task<Void, Never>)]>([:])
     private let session: URLSession
     private let directory: URL
 
@@ -92,6 +92,7 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
     /// Both the thumbnail and its extracted background tint in one load.
     func cover(for url: URL) async -> LoadedCover? {
         if let cached = memory.object(forKey: url as NSURL) { return cached.value }
+        if Task.isCancelled { return nil }
         if failures.withLock({ $0.contains(url) }) { return nil }
 
         let task = loads.withLock { loads in
@@ -130,10 +131,14 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
         for url in urls where cachedImage(for: url) == nil {
             prefetches.withLock { prefetches in
                 guard prefetches[url] == nil else { return }
-                prefetches[url] = Task.detached(priority: .utility) {
-                    _ = await self.image(for: url)
-                    self.prefetches.withLock { _ = $0.removeValue(forKey: url) }
+                let token = UUID()
+                let task = Task.detached(priority: .utility) {
+                    _ = await self.cover(for: url)
+                    self.prefetches.withLock {
+                        if $0[url]?.token == token { $0[url] = nil }
+                    }
                 }
+                prefetches[url] = (token, task)
             }
         }
     }
@@ -141,7 +146,7 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
     /// Calls off prefetches for covers that are no longer coming into view.
     func cancelPrefetch(_ urls: [URL]) {
         prefetches.withLock { prefetches in
-            for url in urls { prefetches.removeValue(forKey: url)?.cancel() }
+            for url in urls { prefetches.removeValue(forKey: url)?.task.cancel() }
         }
     }
 
@@ -156,7 +161,11 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
         do {
             let (data, response) = try await session.data(from: url)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                failures.withLock { _ = $0.insert(url) }
+                // Only remember permanent client errors; transient 408/429/5xx responses
+                // (e.g. from prefetch bursts) should still be retried when the card appears.
+                if (400..<500).contains(http.statusCode), http.statusCode != 408, http.statusCode != 429 {
+                    failures.withLock { _ = $0.insert(url) }
+                }
                 return nil
             }
             guard let image = Self.thumbnail(from: data) else {
@@ -167,8 +176,9 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
             Self.write(image, to: file)
             return cached
         } catch {
-            // A cancelled load (the card scrolled away) can be tried again later; anything else can't.
-            if !Task.isCancelled, (error as? URLError)?.code != .cancelled {
+            // Transient network failures (timeouts, connection resets, offline) and cancellations
+            // can succeed later; only permanently invalid URLs are remembered.
+            if let code = (error as? URLError)?.code, code == .badURL || code == .unsupportedURL {
                 failures.withLock { _ = $0.insert(url) }
             }
             return nil
@@ -267,7 +277,7 @@ nonisolated struct CoverTint: Sendable, Equatable {
         let (target, amount): (Double, Double)
         if isLight {
             // Slightly darker than a light cover, so white/bright covers keep a visible edge.
-            (target, amount) = (0, 0.12)
+            (target, amount) = (0, 0.02)
         } else if luminance < 0.18 {
             // Slightly lighter than a dark cover (e.g. black -> charcoal, dark green -> medium green).
             (target, amount) = (1, luminance < 0.10 ? 0.11 : 0.08)

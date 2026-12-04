@@ -164,18 +164,22 @@ final class GridController {
         let start = max(0, first - row * 2)
         let end = min(raindrops.count - 1, last + row * 4)
 
-        var wanted = Set<URL>()
-        for index in start...end where !visible.contains(raindrops[index].id) {
-            if let url = raindrops[index].coverURL {
-                wanted.insert(url)
+        var window = Set<URL>()
+        var offscreen = Set<URL>()
+        for index in start...end {
+            guard let url = raindrops[index].coverURL else { continue }
+            window.insert(url)
+            if !visible.contains(raindrops[index].id) {
+                offscreen.insert(url)
             }
         }
 
-        let stale = prefetchedURLs.subtracting(wanted)
+        // Only cancel prefetches that have left the window — not ones that just scrolled into view.
+        let stale = prefetchedURLs.subtracting(window)
         if !stale.isEmpty { ImagePipeline.shared.cancelPrefetch(Array(stale)) }
-        let fresh = wanted.subtracting(prefetchedURLs)
+        let fresh = offscreen.subtracting(prefetchedURLs)
         if !fresh.isEmpty { ImagePipeline.shared.prefetch(Array(fresh)) }
-        prefetchedURLs = wanted
+        prefetchedURLs = prefetchedURLs.intersection(window).union(fresh)
     }
 
     func cancelPrefetches() {

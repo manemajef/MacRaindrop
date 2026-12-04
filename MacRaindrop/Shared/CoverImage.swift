@@ -28,6 +28,21 @@ struct CoverImage: View {
     /// The last cover loaded, with its URL, so a stale one never shows after `url` changes.
     @State private var loaded: (url: URL, image: CGImage)?
 
+    init(
+        url: URL?,
+        kind: Raindrop.Kind,
+        contentMode: ContentMode = .fill,
+        fillsWidthUpTo: CGFloat? = nil
+    ) {
+        self.url = url
+        self.kind = kind
+        self.contentMode = contentMode
+        self.fillsWidthUpTo = fillsWidthUpTo
+        _loaded = State(initialValue: url.flatMap { url in
+            ImagePipeline.shared.cachedImage(for: url).map { (url, $0) }
+        })
+    }
+
     private var isExternallyManaged: Bool {
         url != nil && preloadedCover?.url == url
     }
@@ -63,7 +78,7 @@ struct CoverImage: View {
             }
         }
         .task(id: url) {
-            guard let url, !isExternallyManaged, image == nil else { return }
+            guard let url, !isExternallyManaged, loaded?.url != url else { return }
             if let fetched = await ImagePipeline.shared.image(for: url) {
                 loaded = (url, fetched)
             }
