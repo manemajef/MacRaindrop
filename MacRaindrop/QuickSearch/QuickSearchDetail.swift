@@ -19,7 +19,7 @@ struct QuickSearchDetail: View {
         static let coverShadeOpacity: Double = 0.25
         static let coverBorderOpacity: Double = 0.08
 
-        static let coverlessHeight: CGFloat = 84
+        static let coverlessHeight: CGFloat = 150
         static let coverlessIconSize: CGFloat = 140
         static let coverlessBlurRadius: CGFloat = 36
         static let coverlessIconOpacity: Double = 0.7
@@ -239,8 +239,8 @@ private struct DetailTags: View {
                 Pill(tag)
             }
         }
-        .pillTint(.accentColor)
-        .pillStyle(.fill)
+//        .pillTint(.accentColor)
+        .pillStyle(.frosted)
         .controlSize(.regular)
     }
 }
