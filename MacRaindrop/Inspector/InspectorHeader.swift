@@ -83,7 +83,9 @@ private struct CoverWithBlur: View {
     let shadeOpacity: Double
 
     private var cover: some View {
-        CoverImage(url: url, kind: kind, fillsWidthUpTo: maxHeight)
+//        CoverImage(url: url, kind: kind, fillsWidthUpTo: maxHeight)
+        CoverImage(url: url, kind: kind)
+            .aspectHeight(5.0 / 4.0, maxHeight: 250)
     }
 
     var body: some View {
@@ -127,7 +129,7 @@ private struct CoverlessBackground: View {
                     .opacity(iconOpacity)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: height)
+            .frame(height: 200)
             .clipped()
             .accessibilityHidden(true)
     }
