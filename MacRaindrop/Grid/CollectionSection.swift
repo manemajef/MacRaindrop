@@ -50,6 +50,7 @@ struct CollectionSection: View {
                     if NSApp.currentEvent?.clickCount == 2 { return open(collection.id) }
                     selection = collection.id
                     didSelect()
+//                    open(collection.id)
                 }
                 .contextMenu {
                     Button("Open", systemImage: "folder") { open(collection.id) }

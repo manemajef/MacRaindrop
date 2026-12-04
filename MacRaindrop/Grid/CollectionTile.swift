@@ -34,31 +34,63 @@ struct CollectionTile: View {
     }
 
     var body: some View {
-        HStack(spacing: Style.spacing) {
-            Image(systemName: "folder.fill")
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-            Text(collection.title)
-                .lineLimit(1)
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+        Pill{
+          
+
+            Label(collection.title, systemImage: "folder.fill").padding(.vertical, 3)
         }
-        .font(Style.font)
-        .padding(.horizontal, Style.horizontalPadding)
-        .padding(.vertical, Style.verticalPadding)
-        // Filling the width the grid gives it, so a truncated name still gets the whole chip.
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(background, in: .rect(cornerRadius: Self.cornerRadius))
-        .overlay {
-            if isDropTarget || isSelected {
-                RoundedRectangle(cornerRadius: Self.cornerRadius)
-                    .strokeBorder(.tint, lineWidth: Style.borderWidth)
-            }
-        }
-        .contentShape(.rect(cornerRadius: Self.cornerRadius))
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(Text("^[\(itemCount) item](inflect: true)"))
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .pillStyle(
+                .glass
+            )
+            .pillTint(isSelected || isDropTarget ? .accentColor :  nil)
+            .controlSize(.large)
+            .padding(.vertical, 2)
+//            .overlay {
+//                if isDropTarget || isSelected {
+//                   Capsule()
+//                        .strokeBorder(Color.accentColor, lineWidth: 2)
+//                        .allowsHitTesting(false)
+//                }
+//            }
+            
+//
+//        HStack(spacing: Style.spacing) {
+//            
+//
+//            Image(systemName: "folder.fill")
+//                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+//            Text(collection.title)
+//                .lineLimit(1)
+//                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+//        }
+//        .font(Style.font)
+//        .padding(.horizontal, Style.horizontalPadding)
+//        .padding(.vertical, Style.verticalPadding)
+//        // Filling the width the grid gives it, so a truncated name still gets the whole chip.
+//        .frame(maxWidth: .infinity, alignment: .leading)
+//        .background(background, in: .rect(cornerRadius: Self.cornerRadius))
+//        .overlay {
+//            if isDropTarget || isSelected {
+//                RoundedRectangle(cornerRadius: Self.cornerRadius)
+//                    .strokeBorder(.tint, lineWidth: Style.borderWidth)
+//            }
+//        }
+//        .contentShape(.rect(cornerRadius: Self.cornerRadius))
+//        .accessibilityElement(children: .combine)
+//        .accessibilityValue(Text("^[\(itemCount) item](inflect: true)"))
+//        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+        
+}
+
+struct CollectionTilePill: View {
+    var title: String = "title"
+    var body: some View {
+        Text(title)
+        
     }
 }
+
 
 #Preview {
     let store = LibraryStore.preview
