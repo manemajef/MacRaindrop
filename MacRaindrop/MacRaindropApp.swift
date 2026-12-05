@@ -41,7 +41,7 @@ import SwiftUI
         }
 
         Settings {
-            TokenSettingsView()
+            SettingsView()
                 .environment(session)
         }
     }

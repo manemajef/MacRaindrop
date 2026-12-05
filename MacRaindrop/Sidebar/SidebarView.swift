@@ -10,15 +10,10 @@ struct SidebarView: View {
     @AppStorage("sidebarShowsTags") private var showsTags = true
     /// Whether there's a Filters section at all (View › Show Filters in Sidebar).
     @AppStorage("sidebarFiltersEnabled") private var filtersEnabled = true
-    /// Filters hidden one by one from their context menu, as their raw values joined by commas.
-    @AppStorage("sidebarHiddenFilters") private var hiddenFiltersValue = ""
+    /// Filters hidden one by one, from their context menu or Settings › Sidebar.
+    @AppStorage(HiddenSidebarFilters.storageKey) private var hiddenFilters: HiddenSidebarFilters = []
     /// The collection whose name is being edited in place, after Return.
     @State private var renamingCollection: RaindropCollection.ID?
-
-    private var hiddenFilters: Set<SidebarItem.Filter> {
-        get { Set(hiddenFiltersValue.split(separator: ",").compactMap { SidebarItem.Filter(rawValue: String($0)) }) }
-        nonmutating set { hiddenFiltersValue = newValue.map(\.rawValue).sorted().joined(separator: ",") }
-    }
 
     /// The filters that match something, as in Raindrop, and aren't hidden, plus the one on
     /// screen even if it stopped matching or was just hidden, so its row doesn't vanish while selected.
@@ -134,7 +129,7 @@ struct SidebarView: View {
         .dropTarget(for: item, highlights: false)
         .contextMenu {
             Button("Hide “\(filter.title)”", systemImage: "eye.slash") { hiddenFilters.insert(filter) }
-            if hiddenFilters.count > 0 {
+            if !hiddenFilters.isEmpty {
                 Button("Show All Filters") { hiddenFilters = [] }
             }
         }
@@ -151,7 +146,7 @@ struct SidebarView: View {
 /// A filter's filled icon, in its color while the window is active and gray otherwise. The
 /// system grays the sidebar's other icons in an inactive window, but not a custom color.
 /// Its own view, so only the icons redraw when the window becomes active or inactive.
-private struct FilterIcon: View {
+struct FilterIcon: View {
     @Environment(\.appearsActive) private var appearsActive
     let systemImage: String
     let tint: Color
@@ -163,7 +158,7 @@ private struct FilterIcon: View {
     }
 }
 
-private extension SidebarItem.Filter {
+extension SidebarItem.Filter {
     /// Raindrop's colors for its filter icons.
     var tint: Color {
         switch self {

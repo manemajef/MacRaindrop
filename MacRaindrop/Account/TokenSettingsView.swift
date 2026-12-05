@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings › Account: replace or remove the saved token.
+/// Settings › General: the library in use, and replacing or removing the saved token.
 struct TokenSettingsView: View {
     @Environment(AppSession.self) private var session
     @State private var form = TokenForm()
@@ -29,9 +29,7 @@ struct TokenSettingsView: View {
                 Text("Test Token")
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
+        .settingsPane()
     }
 
     private func connect() {

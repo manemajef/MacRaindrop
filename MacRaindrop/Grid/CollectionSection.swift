@@ -15,15 +15,23 @@ struct CollectionSection: View {
         static let shadowRoom = CGSize(width: GridView.Style.inset, height: 8)
     }
 
-    /// How each collection is drawn. Both select, open, drag and take drops the same way.
-    enum Look {
+    /// How each collection is drawn, chosen in Settings › Appearance. Both select, open, drag
+    /// and take drops the same way.
+    enum Look: String, CaseIterable {
         /// `CollectionTile`: a glass chip with a folder and the name.
         case chip
         /// `CollectionCard`: a glass card with the newest covers, the name underneath.
         case card
-    }
 
-    static let look: Look = .card
+        static let storageKey = "gridCollectionLook"
+
+        var title: String {
+            switch self {
+            case .chip: "Pills"
+            case .card: "Cards"
+            }
+        }
+    }
 
     @Environment(LibraryStore.self) private var store
     let collections: [RaindropCollection]
@@ -33,6 +41,7 @@ struct CollectionSection: View {
     let click: (RaindropCollection.ID) -> Void
 
     @AppStorage("gridShowsAllFolders") private var showsAll = false
+    @AppStorage(Look.storageKey) private var look: Look = .card
     /// The collection a drag is over.
     @State private var dropTarget: RaindropCollection.ID?
     @State private var fullHeight: CGFloat = 0
@@ -84,7 +93,7 @@ struct CollectionSection: View {
     private func item(for collection: RaindropCollection) -> some View {
         let isSelected = selection.contains(collection.id)
         let isDropTarget = dropTarget == collection.id
-        switch Self.look {
+        switch look {
         case .chip:
             CollectionTile(collection: collection, isSelected: isSelected, isDropTarget: isDropTarget)
                 .frame(maxWidth: CollectionTile.maxWidth)
@@ -97,7 +106,7 @@ struct CollectionSection: View {
     @ViewBuilder
     private func dragPreview(for collection: RaindropCollection) -> some View {
         let count = actedOn(collection.id).count
-        switch Self.look {
+        switch look {
         case .chip:
             CollectionDragPreview(count: count) {
                 Pill(collection.title, systemImage: "folder.fill")
