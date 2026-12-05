@@ -5,7 +5,7 @@ import SwiftUI
     @State private var session = AppSession()
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: NewItemCommands.windowID) {
             Group {
                 if let store = session.store {
                     ContentView()
@@ -25,6 +25,7 @@ import SwiftUI
         .commands {
             AppCommands(store: session.store)
             if let store = session.store {
+                NewItemCommands(store: store)
                 GoCommands(store: store)
                 BookmarkCommands(store: store)
                 #if DEBUG

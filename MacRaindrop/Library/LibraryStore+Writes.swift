@@ -73,18 +73,81 @@ extension LibraryStore {
         await sync()
     }
 
+    /// What Raindrop finds at a link, for previewing a bookmark before saving it. Not queued
+    /// behind syncs and writes, since it changes nothing.
+    func previewLink(_ link: String) async throws -> LinkPreview {
+        try await service.previewLink(link)
+    }
+
+    /// Creates a bookmark and returns the server's copy. One saved with `pleaseParse` is
+    /// fetched again a few times while the server reads the page, so its title and cover appear.
+    @discardableResult
+    func createRaindrop(_ draft: RaindropDraft) async throws -> Raindrop {
+        let created = try await enqueue {
+            try self.failIfSimulating()
+            let created = try await self.service.createRaindrop(draft)
+            try self.apply([created])
+            return created
+        }
+        if draft.pleaseParse { refreshWhileParsing(created) }
+        return created
+    }
+
+    /// Creates a collection inside `fields.parent` (the top level when nil) and returns the
+    /// server's copy.
+    @discardableResult
+    func createCollection(_ fields: CollectionChanges) async throws -> RaindropCollection {
+        try await enqueue {
+            try self.failIfSimulating()
+            let created = try await self.service.createCollection(fields)
+            try self.apply(created)
+            return created
+        }
+    }
+
+    /// Saves edits to a collection. A move into itself or one of its own subcollections, or to
+    /// where it already is, is dropped; nothing is sent when nothing is left.
+    func editCollection(_ id: RaindropCollection.ID, with changes: CollectionChanges) async throws {
+        guard let collection = collection(id: id) else { return }
+        var changes = changes
+        if let parent = changes.parent, !canMove(id, into: parent.id) || collection.parentID == parent.id {
+            changes.parent = nil
+        }
+        if changes.title == collection.title { changes.title = nil }
+        if changes.description == collection.description { changes.description = nil }
+        guard changes != CollectionChanges() else { return }
+        try await enqueue {
+            try self.failIfSimulating()
+            let updated = try await self.service.updateCollection(id: id, changes: changes)
+            try self.apply(updated)
+        }
+    }
+
     /// Moves a collection inside another, or to the top level with `nil`. Moving one into
     /// itself or into one of its own subcollections does nothing.
     func moveCollection(_ id: RaindropCollection.ID, into parent: RaindropCollection.ID?) async throws {
-        guard let collection = collection(id: id), collection.parentID != parent else { return }
-        if let parent, parent == id || ancestors(of: parent).contains(id) { return }
+        try await editCollection(id, with: CollectionChanges(parent: .init(parent)))
+    }
+
+    /// Deletes a collection and those inside it. The server moves their bookmarks to the Trash,
+    /// which the sync afterwards picks up.
+    func deleteCollection(_ id: RaindropCollection.ID) async throws {
         try await enqueue {
             try self.failIfSimulating()
-            let updated = try await self.service.updateCollection(
-                id: id,
-                changes: CollectionChanges(parent: parent.map(CollectionChanges.Parent.collection) ?? .root)
-            )
-            try self.apply(updated)
+            try await self.service.removeCollection(id: id)
+            try self.forgetCollections([id] + self.descendants(of: id))
+        }
+        await sync()
+    }
+
+    /// Fetches a bookmark saved with `pleaseParse` until the server has filled it in, or gives up.
+    private func refreshWhileParsing(_ raindrop: Raindrop) {
+        Task {
+            for delay in [2, 4, 8] {
+                try? await Task.sleep(for: .seconds(delay))
+                guard let latest = try? await refresh(raindrop.id) else { return }
+                if latest.lastUpdate != raindrop.lastUpdate || !latest.cover.isEmpty { return }
+            }
         }
     }
 

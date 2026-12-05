@@ -277,6 +277,14 @@ final class LibraryStore {
         }
     }
 
+    /// Drops collections the server deleted.
+    func forgetCollections(_ ids: [RaindropCollection.ID]) throws {
+        try cache.deleteCollections(ids)
+        try cache.save()
+        let ids = Set(ids)
+        collections.removeAll { ids.contains($0.id) }
+    }
+
     private func libraryChanged() {
         revision += 1
         searchIndexTask = nil

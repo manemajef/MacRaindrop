@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SidebarView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(ActionPrompts.self) private var prompts
     @Bindable var navigation: NavigationModel
     /// Collapsed or not, kept across launches. The chevron shows when hovering a heading.
     @AppStorage("sidebarShowsCollections") private var showsCollections = true
@@ -9,12 +10,23 @@ struct SidebarView: View {
     @AppStorage("sidebarShowsTags") private var showsTags = true
     /// Whether there's a Filters section at all (View › Show Filters in Sidebar).
     @AppStorage("sidebarFiltersEnabled") private var filtersEnabled = true
+    /// Filters hidden one by one from their context menu, as their raw values joined by commas.
+    @AppStorage("sidebarHiddenFilters") private var hiddenFiltersValue = ""
+    /// The collection whose name is being edited in place, after Return.
+    @State private var renamingCollection: RaindropCollection.ID?
 
-    /// The filters that match something, as in Raindrop, plus the one on screen even if it
-    /// stopped matching, so its row doesn't vanish while selected.
+    private var hiddenFilters: Set<SidebarItem.Filter> {
+        get { Set(hiddenFiltersValue.split(separator: ",").compactMap { SidebarItem.Filter(rawValue: String($0)) }) }
+        nonmutating set { hiddenFiltersValue = newValue.map(\.rawValue).sorted().joined(separator: ",") }
+    }
+
+    /// The filters that match something, as in Raindrop, and aren't hidden, plus the one on
+    /// screen even if it stopped matching or was just hidden, so its row doesn't vanish while selected.
     private var visibleFilters: [SidebarItem.Filter] {
-        SidebarItem.Filter.allCases.filter { filter in
-            store.count(for: .filter(filter)) > 0 || navigation.location == .filter(filter)
+        let hidden = hiddenFilters
+        return SidebarItem.Filter.allCases.filter { filter in
+            navigation.location == .filter(filter)
+                || (!hidden.contains(filter) && store.count(for: .filter(filter)) > 0)
         }
     }
 
@@ -26,7 +38,9 @@ struct SidebarView: View {
         // The footer floats over the bottom of the list on glass, like Xcode's navigator. The hard
         // edge cuts rows off cleanly behind it rather than fading them.
         list
-            .safeAreaBar(edge: .bottom) { SidebarFooterView() }
+            // Return edits the selected collection's name in place, as in Finder.
+            .onKeyPress(.return) { renameSelectedCollection() }
+            .safeAreaBar(edge: .bottom) { SidebarFooterView(location: navigation.location) }
             .scrollEdgeEffectStyle(.soft, for: .bottom)
             .navigationTitle("Raindrop")
             .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 300)
@@ -44,7 +58,11 @@ struct SidebarView: View {
 
             Section(isExpanded: $showsCollections) {
                 ForEach(store.collectionTree) { node in
-                    CollectionRow(node: node, expandedCollections: $navigation.expandedCollections)
+                    CollectionRow(
+                        node: node,
+                        expandedCollections: $navigation.expandedCollections,
+                        renamingCollection: $renamingCollection
+                    )
                 }
             } header: {
                 Text("Collections")
@@ -52,6 +70,10 @@ struct SidebarView: View {
                     .contentShape(.rect)
                     .topLevelCollectionsDropTarget()
                     .help("Drop a collection here to move it to the top level")
+                    .contextMenu {
+                        Button("New Collection…", systemImage: "folder.badge.plus") { prompts.newCollection(in: nil) }
+                            .disabled(!store.canAddCollection(in: nil))
+                    }
             }
             Section {
                 row(.unsorted)
@@ -69,6 +91,9 @@ struct SidebarView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(.rect)
                         .contextMenu {
+                            if !hiddenFilters.isEmpty {
+                                Button("Show All Filters") { hiddenFilters = [] }
+                            }
                             Button("Hide Filters") { filtersEnabled = false }
                         }
                 }
@@ -87,6 +112,15 @@ struct SidebarView: View {
         }
     }
 
+    private func renameSelectedCollection() -> KeyPress.Result {
+        guard renamingCollection == nil,
+              case .collection(let id) = navigation.location,
+              store.canEdit(collection: id)
+        else { return .ignored }
+        renamingCollection = id
+        return .handled
+    }
+
     /// A row with a filled, colored icon, as Raindrop draws its filters.
     private func filterRow(_ filter: SidebarItem.Filter) -> some View {
         let item = SidebarItem.filter(filter)
@@ -98,6 +132,12 @@ struct SidebarView: View {
         .badge(store.count(for: item))
         .tag(item)
         .dropTarget(for: item, highlights: false)
+        .contextMenu {
+            Button("Hide “\(filter.title)”", systemImage: "eye.slash") { hiddenFilters.insert(filter) }
+            if hiddenFilters.count > 0 {
+                Button("Show All Filters") { hiddenFilters = [] }
+            }
+        }
     }
 
     private func row(_ item: SidebarItem) -> some View {
@@ -136,115 +176,5 @@ private extension SidebarItem.Filter {
         case .broken: .red
         case .duplicates: .mint
         }
-    }
-}
-
-/// A collection and, inside a disclosure group the app opens and closes, its subcollections.
-/// Unlike `OutlineGroup`, this lets `NavigationModel` keep and set which ones are open.
-private struct CollectionRow: View {
-    @Environment(LibraryStore.self) private var store
-    let node: CollectionNode
-    @Binding var expandedCollections: Set<RaindropCollection.ID>
-
-    var body: some View {
-        if let children = node.children {
-            DisclosureGroup(isExpanded: isExpanded) {
-                ForEach(children) { CollectionRow(node: $0, expandedCollections: $expandedCollections) }
-            } label: {
-                label
-            }
-        } else {
-            label
-        }
-    }
-
-    private var label: some View {
-        Label(node.collection.title, systemImage: SidebarItem.collection(node.id).systemImage)
-            .badge(store.count(for: .collection(node.id)))
-            .tag(SidebarItem.collection(node.id))
-            .draggable(CollectionDrag(id: node.id))
-            .dropTarget(for: .collection(node.id), highlights: false)
-    }
-
-    private var isExpanded: Binding<Bool> {
-        Binding {
-            expandedCollections.contains(node.id)
-        } set: { isExpanded in
-            if isExpanded {
-                expandedCollections.insert(node.id)
-            } else {
-                expandedCollections.remove(node.id)
-            }
-        }
-    }
-}
-
-private struct SidebarFooterView: View {
-    var body: some View {
-        HStack(spacing: 0) {
-            Menu {
-                Button("New Bookmark…", systemImage: "bookmark") {}
-                Button("New Collection…", systemImage: "folder.badge.plus") {}
-                Divider()
-                Button("Upload Image…", systemImage: "photo") {}
-                Button("Upload File…", systemImage: "doc") {}
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 14, weight: .regular))
-//                    .foregroundStyle(.secondary)
-                    .frame(width: 26, height: 26)
-                    .contentShape(.circle)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .glassEffect(.regular.interactive(), in: .circle)
-            .fixedSize()
-            .help("Add")
-
-            Spacer()
-        }
-        // Tucked into the sidebar's corner.
-        .padding(8)
-    }
-}
-
-/// One icon for the connection and sync state. Hover it for the details.
-private struct SyncStatusIcon: View {
-    @Environment(LibraryStore.self) private var store
-
-    var body: some View {
-        Image(systemName: systemImage)
-            .foregroundStyle(isProblem ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-            .symbolEffect(.rotate, isActive: store.isSyncing && !isProblem)
-            .frame(width: 22, height: 22)
-            .contentShape(.rect)
-            .help(details)
-            .accessibilityLabel(details)
-    }
-
-    private var isProblem: Bool { !store.isOnline || store.syncError != nil }
-
-    private var systemImage: String {
-        if !store.isOnline { return "wifi.slash" }
-        if store.syncError != nil { return "exclamationmark.icloud" }
-        if store.isSyncing { return "arrow.triangle.2.circlepath" }
-        return "checkmark.icloud"
-    }
-
-    private var details: String {
-        let status: String
-        if !store.isOnline {
-            status = "Offline. Changes are turned off."
-        } else if let error = store.syncError {
-            status = error
-        } else if store.isSyncing {
-            status = "Syncing…"
-        } else if let date = store.lastSyncedAt {
-            status = "Synced \(date.formatted(.relativeNamed))"
-        } else {
-            status = "Not synced yet"
-        }
-        return "\(store.sourceName): \(status)"
     }
 }

@@ -16,7 +16,7 @@ enum SidebarItem: Hashable {
     case filter(Filter)
 
     /// The Filters section's rows, in Raindrop's order.
-    enum Filter: Hashable, CaseIterable {
+    enum Filter: String, Hashable, CaseIterable {
         case highlights, articles, videos, images, documents, audio, files, broken, duplicates
 
         var predicate: LibraryQuery.Predicate {
@@ -85,6 +85,18 @@ enum SidebarItem: Hashable {
         case .tag: "number"
         case .filter(let filter): filter.systemImage
         }
+    }
+
+    /// Where a bookmark added while this item is on screen goes: the collection shown,
+    /// otherwise Unsorted.
+    var newRaindropCollection: RaindropCollection.ID {
+        if case .collection(let id) = self { id } else { SystemCollectionID.unsorted }
+    }
+
+    /// The parent of a collection added while this item is on screen: the collection shown,
+    /// otherwise the top level (`nil`).
+    var newCollectionParent: RaindropCollection.ID? {
+        if case .collection(let id) = self { id } else { nil }
     }
 
     /// Whether a raindrop shown here should say which collection it's in. Not when every one

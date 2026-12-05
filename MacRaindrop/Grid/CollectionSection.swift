@@ -53,7 +53,7 @@ struct CollectionSection: View {
 //                    open(collection.id)
                 }
                 .contextMenu {
-                    Button("Open", systemImage: "folder") { open(collection.id) }
+                    CollectionActions(collectionID: collection.id) { open(collection.id) }
                 }
                 .draggable(CollectionDrag(id: collection.id))
                 .collectionChipDropTarget(collection.id, dropTarget: $dropTarget)

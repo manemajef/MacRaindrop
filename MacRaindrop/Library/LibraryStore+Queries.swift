@@ -105,4 +105,32 @@ extension LibraryStore {
     func canModify(_ ids: some Sequence<Raindrop.ID>) -> Bool {
         canWrite && pendingIDs.isDisjoint(with: ids)
     }
+
+    /// The collections inside `id`, at any depth.
+    func descendants(of id: RaindropCollection.ID) -> [RaindropCollection.ID] {
+        subcollections(of: id).flatMap { [$0.id] + descendants(of: $0.id) }
+    }
+
+    /// Whether `id` can go inside `parent` (the top level when nil): not into itself or
+    /// anything inside it.
+    func canMove(_ id: RaindropCollection.ID, into parent: RaindropCollection.ID?) -> Bool {
+        guard let parent else { return true }
+        return parent != id && !ancestors(of: parent).contains(id)
+    }
+
+    /// Whether the account owns the collection, so it can rename, move or delete it, and add
+    /// collections inside it. Shared collections can't be changed that way.
+    func canEdit(collection id: RaindropCollection.ID) -> Bool {
+        canWrite && (collection(id: id)?.access.level ?? 0) >= 4
+    }
+
+    /// Whether a collection can be added inside `parent`: the top level, or one the account owns.
+    func canAddCollection(in parent: RaindropCollection.ID?) -> Bool {
+        parent.map { canEdit(collection: $0) } ?? canWrite
+    }
+
+    /// Whether bookmarks can be added to a collection: Unsorted, or one the account can write to.
+    func canAddRaindrops(to id: RaindropCollection.ID) -> Bool {
+        canWrite && (id == SystemCollectionID.unsorted || (collection(id: id)?.access.level ?? 0) >= 3)
+    }
 }

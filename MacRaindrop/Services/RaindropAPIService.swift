@@ -96,6 +96,31 @@ nonisolated struct RaindropAPIService: RaindropService {
         guard response.result else { throw Failure.rejected(response.errorMessage) }
     }
 
+    func previewLink(_ link: String) async throws -> LinkPreview {
+        let response: LinkPreviewResponse = try await get("import/url/parse", query: [URLQueryItem(name: "url", value: link)])
+        guard response.error == nil, let item = response.item else {
+            throw LinkPreviewFailure(code: response.errorMessage ?? response.error)
+        }
+        return item
+    }
+
+    func createRaindrop(_ draft: RaindropDraft) async throws -> Raindrop {
+        let response: ItemResponse<Raindrop> = try await send("POST", "raindrop", body: draft)
+        guard response.result else { throw Failure.rejected(nil) }
+        return response.item
+    }
+
+    func createCollection(_ fields: CollectionChanges) async throws -> RaindropCollection {
+        let response: ItemResponse<RaindropCollection> = try await send("POST", "collection", body: fields.forCreating)
+        guard response.result else { throw Failure.rejected(nil) }
+        return response.item
+    }
+
+    func removeCollection(id: RaindropCollection.ID) async throws {
+        let response: WriteResponse = try await send("DELETE", "collection/\(id)")
+        guard response.result else { throw Failure.rejected(response.errorMessage) }
+    }
+
     private func page(_ index: Int, of collectionID: Int, search: String?) async throws -> ItemsResponse<Raindrop> {
         var query = [
             URLQueryItem(name: "page", value: String(index)),
@@ -175,4 +200,11 @@ private nonisolated struct BulkChanges: Encodable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(ids, forKey: .ids)
     }
+}
+
+/// `GET /import/url/parse`: the preview, or an error code (with `result` still true).
+private nonisolated struct LinkPreviewResponse: Decodable {
+    var item: LinkPreview?
+    var error: String?
+    var errorMessage: String?
 }

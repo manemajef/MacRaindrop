@@ -39,12 +39,38 @@ private struct LibraryWindowBehaviors: ViewModifier {
             .onChange(of: navigation.location, initial: true) {
                 navigation.revealLocation(in: store)
             }
+            .onChange(of: prompts.revealRequest) { takeCreatedItem() }
+            // A deleted collection can't stay on screen.
+            .onChange(of: locationIsMissing) { _, missing in
+                if missing { navigation.go(to: .all) }
+            }
             // Editing happens in the inspector, so Edit selects the bookmark and shows it.
             .onChange(of: prompts.editRequest) { _, id in
                 guard let id else { return }
                 navigation.selection = [id]
                 showInspector = true
             }
+    }
+
+    private var locationIsMissing: Bool {
+        guard store.phase == .loaded, case .collection(let id) = navigation.location else { return false }
+        return store.collection(id: id) == nil
+    }
+
+    /// Shows what was just created: selects a new bookmark if it's in the list on screen, or
+    /// opens a new collection's parents so its sidebar row is visible.
+    private func takeCreatedItem() {
+        guard let request = prompts.revealRequest else { return }
+        prompts.revealRequest = nil
+        switch request {
+        case .raindrop(let id):
+            guard let location = navigation.location,
+                  store.raindrops(in: location).contains(where: { $0.id == id })
+            else { return }
+            navigation.selection = [id]
+        case .collection(let id):
+            navigation.expandedCollections.formUnion(store.ancestors(of: id))
+        }
     }
 
     /// Shows the bookmark Quick Search asked for, if this is the window in front.

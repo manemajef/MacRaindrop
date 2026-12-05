@@ -170,6 +170,11 @@ final class LibraryCache {
         }
     }
 
+    func deleteCollections(_ ids: [RaindropCollection.ID]) throws {
+        try ensureActive()
+        try context.delete(model: CachedCollection.self, where: #Predicate { ids.contains($0.id) })
+    }
+
     func deleteRaindrops(_ ids: [Raindrop.ID]) throws {
         try ensureActive()
         try context.delete(model: CachedRaindrop.self, where: #Predicate { ids.contains($0.id) })

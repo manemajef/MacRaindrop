@@ -30,6 +30,29 @@ nonisolated protocol RaindropService: Sendable {
     /// `DELETE /raindrops/{collectionId}`: moves raindrops in `collectionID` to the Trash, or
     /// deletes them for good when `collectionID` is the Trash.
     func removeRaindrops(ids: [Raindrop.ID], inCollection collectionID: Int) async throws
+
+    /// `GET /import/url/parse`: what Raindrop finds at a link, before saving it.
+    func previewLink(_ link: String) async throws -> LinkPreview
+    /// `POST /raindrop`: creates a bookmark and returns the server's copy of it.
+    func createRaindrop(_ draft: RaindropDraft) async throws -> Raindrop
+    /// `POST /collection`: creates a collection and returns the server's copy of it.
+    func createCollection(_ fields: CollectionChanges) async throws -> RaindropCollection
+    /// `DELETE /collection/{id}`: removes a collection and every collection inside it. Their
+    /// raindrops move to the Trash.
+    func removeCollection(id: RaindropCollection.ID) async throws
+}
+
+/// Why Raindrop couldn't preview a link. The bookmark can still be saved.
+nonisolated struct LinkPreviewFailure: LocalizedError {
+    var code: String?
+
+    var errorDescription: String? {
+        switch code {
+        case "invalid_url": "That doesn't look like a link."
+        case "url_status_404": "The page wasn't found."
+        default: "Raindrop couldn't read the page."
+        }
+    }
 }
 
 nonisolated extension RaindropService {
@@ -131,6 +154,24 @@ nonisolated struct SampleDataService: RaindropService {
         try await library.remove(ids, inTrash: collectionID == SystemCollectionID.trash, from: self)
     }
 
+    func previewLink(_ link: String) async throws -> LinkPreview {
+        guard let url = URL(string: link), let host = url.host() else { throw LinkPreviewFailure(code: "invalid_url") }
+        try await Task.sleep(for: .milliseconds(400))
+        return LinkPreview(title: host, excerpt: "A sample preview of \(url.absoluteString)")
+    }
+
+    func createRaindrop(_ draft: RaindropDraft) async throws -> Raindrop {
+        try await library.create(draft, from: self)
+    }
+
+    func createCollection(_ fields: CollectionChanges) async throws -> RaindropCollection {
+        try await library.create(fields, from: self)
+    }
+
+    func removeCollection(id: RaindropCollection.ID) async throws {
+        try await library.removeCollection(id, from: self)
+    }
+
     // Synchronous variants, used for SwiftUI previews.
 
     func loadCollections() throws -> [RaindropCollection] {
@@ -191,6 +232,63 @@ private actor SampleLibrary {
         guard !updated.isEmpty else { throw URLError(.fileDoesNotExist) }
         raindrops = all
         return updated
+    }
+
+    /// Mimics the server: a new raindrop with the next free id. It's made by decoding, as the
+    /// app only ever gets raindrops from JSON.
+    func create(_ draft: RaindropDraft, from service: SampleDataService) throws -> Raindrop {
+        var all = try raindrops(from: service)
+        let now = Date.now.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let json: [String: Any] = [
+            "_id": (all.map(\.id).max() ?? 0) + 1,
+            "link": draft.link,
+            "title": draft.title.isEmpty ? draft.link : draft.title,
+            "excerpt": draft.excerpt,
+            "cover": draft.cover,
+            "type": (draft.type ?? .link).rawValue,
+            "tags": draft.tags,
+            "important": draft.important,
+            "domain": URL(string: draft.link)?.host() ?? "",
+            "collectionId": draft.collectionID,
+            "created": now,
+            "lastUpdate": now,
+        ]
+        let raindrop = try JSONDecoder.raindrop.decode(Raindrop.self, from: JSONSerialization.data(withJSONObject: json))
+        all.append(raindrop)
+        raindrops = all
+        return raindrop
+    }
+
+    /// Mimics the server: a new collection with the next free id.
+    func create(_ fields: CollectionChanges, from service: SampleDataService) throws -> RaindropCollection {
+        var all = try collections(from: service)
+        let now = Date.now.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        var json: [String: Any] = [
+            "_id": (all.map(\.id).max() ?? 0) + 1,
+            "title": fields.title ?? "Untitled",
+            "description": fields.description ?? "",
+            "created": now,
+            "lastUpdate": now,
+        ]
+        if let parent = fields.parent?.id { json["parent"] = ["$id": parent] }
+        let collection = try JSONDecoder.raindrop.decode(RaindropCollection.self, from: JSONSerialization.data(withJSONObject: json))
+        all.append(collection)
+        collections = all
+        return collection
+    }
+
+    /// Mimics the server: removes the collection and those inside it, and moves their raindrops
+    /// to the Trash.
+    func removeCollection(_ id: RaindropCollection.ID, from service: SampleDataService) throws {
+        var all = try collections(from: service)
+        var removed: Set<RaindropCollection.ID> = [id]
+        while let next = all.first(where: { $0.parentID.map(removed.contains) == true && !removed.contains($0.id) }) {
+            removed.insert(next.id)
+        }
+        all.removeAll { removed.contains($0.id) }
+        collections = all
+        let trashed = try raindrops(from: service).filter { removed.contains($0.collectionID) }.map(\.id)
+        if !trashed.isEmpty { try remove(trashed, inTrash: false, from: service) }
     }
 
     /// Mimics the server: moves raindrops to the Trash, or deletes those already there.
