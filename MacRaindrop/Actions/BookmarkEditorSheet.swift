@@ -126,15 +126,16 @@ struct BookmarkEditorSheet: View {
             // adding a tag, and saves only when nothing is typed.
             .onSubmit(save)
             .disabled(isSaving)
-
             footer
         }
+        
         .frame(width: Style.width)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { focus = original == nil ? .link : .title }
         // Only a new bookmark is previewed: an edit keeps its title and cover.
         .task(id: original == nil ? link : nil) { await loadPreview() }
     }
+        
 
     private var cover: some View {
         let url = original?.coverURL ?? currentPreview.flatMap { URL(string: $0.cover) }
