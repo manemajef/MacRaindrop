@@ -6,6 +6,7 @@ nonisolated struct RaindropDraft: Encodable, Sendable, Equatable {
     var link: String
     var title = ""
     var excerpt = ""
+    var note = ""
     var cover = ""
     var type: Raindrop.Kind?
     var media: [Raindrop.Media] = []
@@ -17,7 +18,7 @@ nonisolated struct RaindropDraft: Encodable, Sendable, Equatable {
     var pleaseParse = false
 
     enum CodingKeys: String, CodingKey {
-        case link, title, excerpt, cover, type, media, tags, important, collection, pleaseParse
+        case link, title, excerpt, note, cover, type, media, tags, important, collection, pleaseParse
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -25,6 +26,7 @@ nonisolated struct RaindropDraft: Encodable, Sendable, Equatable {
         try c.encode(link, forKey: .link)
         if !title.isEmpty { try c.encode(title, forKey: .title) }
         if !excerpt.isEmpty { try c.encode(excerpt, forKey: .excerpt) }
+        if !note.isEmpty { try c.encode(note, forKey: .note) }
         if !cover.isEmpty { try c.encode(cover, forKey: .cover) }
         try c.encodeIfPresent(type, forKey: .type)
         if !media.isEmpty { try c.encode(media, forKey: .media) }

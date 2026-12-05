@@ -132,6 +132,9 @@ private extension RaindropChanges {
 
     /// The Edit menu's "Undo …" name.
     var actionName: String {
+        let fields: [Any?] = [title, excerpt, note, link, tags, important, collectionID]
+        // Several at once, from the bookmark sheet.
+        if fields.compactMap(\.self).count > 1 { return "Edit" }
         if title != nil { return "Title" }
         if excerpt != nil { return "Description" }
         if note != nil { return "Note" }

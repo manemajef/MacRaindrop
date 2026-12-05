@@ -244,6 +244,7 @@ private actor SampleLibrary {
             "link": draft.link,
             "title": draft.title.isEmpty ? draft.link : draft.title,
             "excerpt": draft.excerpt,
+            "note": draft.note,
             "cover": draft.cover,
             "type": (draft.type ?? .link).rawValue,
             "tags": draft.tags,

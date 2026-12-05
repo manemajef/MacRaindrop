@@ -1,57 +1,38 @@
 import SwiftUI
 
-/// Asks for tags to add to one or more raindrops, and waits for the server before closing.
+/// Asks for tags to add to one or more raindrops, with the inspector's tags row, and waits for
+/// the server before closing.
 struct AddTagsSheet: View {
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let request: TagRequest
 
-    @State private var text = ""
+    @State private var tags: [String] = []
     @State private var isSaving = false
     @State private var errorMessage: String?
 
-    /// Comma-separated, with any leading `#` dropped.
-    private var tags: [String] {
-        var seen = Set<String>()
-        return text.split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#")) }
-            .filter { !$0.isEmpty && seen.insert($0).inserted }
-    }
-
-    private var suggestions: [String] {
-        store.tags.map(\.name).filter { !tags.contains($0) }.prefix(12).map(\.self)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(request.ids.count == 1 ? "Add Tags" : "Add Tags to \(request.ids.count) Bookmarks")
-                .font(.headline)
-
-            TextField("Tags", text: $text, prompt: Text("design, swift, to read"))
-                .textFieldStyle(.roundedBorder)
-                .disabled(isSaving)
-                .onSubmit(save)
-
-            if !suggestions.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 6) {
-                        ForEach(suggestions, id: \.self) { tag in
-                            Button("#\(tag)") { text = (tags + [tag]).joined(separator: ", ") }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                        }
-                    }
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    TagsRow(tags: tags, knownTags: store.tags.map(\.name), onSubmitEmpty: save) { tags = $0 }
+                } header: {
+                    Text(request.ids.count == 1 ? "Add Tags" : "Add Tags to \(request.ids.count) Bookmarks")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
                 }
-                .scrollIndicators(.hidden)
             }
-
-            if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .font(.callout)
-            }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            .disabled(isSaving)
 
             HStack {
+                if let errorMessage {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.callout)
+                        .lineLimit(2)
+                }
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
@@ -65,9 +46,10 @@ struct AddTagsSheet: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(tags.isEmpty || isSaving || !store.canModify(request.ids))
             }
+            .padding([.horizontal, .bottom], 20)
         }
-        .padding(20)
         .frame(width: 380)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func save() {

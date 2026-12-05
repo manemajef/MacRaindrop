@@ -22,7 +22,7 @@ struct RaindropActions: View {
             .disabled(urls.isEmpty)
 
         Button("Edit", systemImage: "pencil") {
-            if let raindrop = raindrops.first { prompts.editRequest = raindrop.id }
+            if let raindrop = raindrops.first { prompts.editRaindrop(raindrop) }
         }
         .shortcut("e", if: showsShortcuts)
         .disabled(raindrops.count != 1 || !canModify)

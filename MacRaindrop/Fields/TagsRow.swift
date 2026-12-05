@@ -4,14 +4,18 @@ import SwiftUI
 /// adding one, and `+` at the end.
 ///
 /// Typing offers the library's matching tags in the system's completion menu, ranked by
-/// `TagMatcher`. Return or `+` adds what's typed, Delete in an empty field removes the last tag,
-/// and `+` with nothing typed puts the cursor in the field. Every change goes to `commit` with
-/// the whole list, so each is one write.
+/// `TagMatcher`. Return adds what's typed, and Delete in an empty field removes the last tag.
+/// Every change goes to `commit` with the whole list, so each is one write.
+///
+/// The field keeps Return to itself, so it never also saves a sheet around it. In a sheet, give
+/// it `onSubmitEmpty`: Return in the empty field then saves, as it would in any other field.
 struct TagsRow: View {
     let tags: [String]
     /// Every known tag, most used first.
     let knownTags: [String]
     var prompt = "Add tag"
+    /// What Return does with nothing typed, such as saving the sheet the row is in.
+    var onSubmitEmpty: (() -> Void)?
     let commit: ([String]) -> Void
 
     @State private var text = ""
@@ -47,6 +51,8 @@ struct TagsRow: View {
                         }
                     }
                     .onSubmit(addTypedTag)
+                    // Return here adds a tag, and never also submits a sheet around the row.
+                    .submitScope()
                     .onKeyPress(.delete) {
                         guard text.isEmpty, let last = tags.last else { return .ignored }
                         commit(tags.filter { $0 != last })
@@ -71,9 +77,11 @@ struct TagsRow: View {
         .animation(.snappy, value: tags)
     }
 
-    /// Adds the field's text as a tag, dropping spaces around it and any leading `#`.
+    /// Adds the field's text as a tag, dropping spaces around it and any leading `#`. With
+    /// nothing typed, hands Return to `onSubmitEmpty`.
     private func addTypedTag() {
         let tag = text.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        if text.isEmpty { onSubmitEmpty?() }
         text = ""
         guard !tag.isEmpty, !tags.contains(tag) else { return }
         commit(tags + [tag])

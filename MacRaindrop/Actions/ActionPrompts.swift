@@ -4,11 +4,9 @@ import Observation
 /// Actions that need to ask something first. Each window has one; `ContentView` presents them.
 @Observable
 final class ActionPrompts {
-    /// A bookmark to edit: the window selects it, shows the inspector, and focuses its title.
-    var editRequest: Raindrop.ID?
+    var bookmarkEditor: BookmarkEditorRequest?
     var tagging: TagRequest?
     var deletion: DeletionRequest?
-    var newRaindrop: NewRaindropRequest?
     var collectionEditor: CollectionEditorRequest?
     var collectionDeletion: CollectionDeletionRequest?
     /// Something just created, for the window to show: a bookmark to select, or a collection
@@ -18,13 +16,18 @@ final class ActionPrompts {
     /// Asks for a bookmark to add where `location` is: in the collection on screen, otherwise
     /// Unsorted. In Favorites it starts as a favorite, and under a tag it starts with that tag.
     func newRaindrop(at location: SidebarItem?) {
-        var request = NewRaindropRequest(collectionID: location?.newRaindropCollection ?? SystemCollectionID.unsorted)
-        switch location {
-        case .important: request.important = true
-        case .tag(let tag): request.tags = [tag]
-        default: break
+        let collectionID = location?.newRaindropCollection ?? SystemCollectionID.unsorted
+        bookmarkEditor = switch location {
+        case .important: .new(in: collectionID, important: true)
+        case .tag(let tag): .new(in: collectionID, tags: [tag])
+        default: .new(in: collectionID)
         }
-        newRaindrop = request
+    }
+
+    /// Asks for changes to `raindrop`, starting from it as the inspector shows it, unsaved edits
+    /// included.
+    func editRaindrop(_ raindrop: Raindrop) {
+        bookmarkEditor = .edit(RaindropEdits.edits(for: raindrop.id).displayed(raindrop))
     }
 
     /// Asks for a collection to add inside `parent`, or at the top level.
@@ -68,11 +71,25 @@ struct DeletionRequest: Identifiable {
     let includesOthers: Bool
 }
 
-struct NewRaindropRequest: Identifiable {
+struct BookmarkEditorRequest: Identifiable {
+    enum Mode {
+        case new
+        /// The bookmark as shown when Edit was chosen, which the sheet's changes are measured against.
+        case edit(Raindrop)
+    }
+
     let id = UUID()
-    var collectionID: RaindropCollection.ID
-    var tags: [String] = []
-    var important = false
+    let mode: Mode
+    /// What the sheet starts with.
+    let draft: BookmarkDraft
+
+    static func new(in collectionID: RaindropCollection.ID, tags: [String] = [], important: Bool = false) -> Self {
+        Self(mode: .new, draft: BookmarkDraft(collectionID: collectionID, tags: tags, important: important))
+    }
+
+    static func edit(_ raindrop: Raindrop) -> Self {
+        Self(mode: .edit(raindrop), draft: BookmarkDraft(raindrop))
+    }
 }
 
 struct CollectionEditorRequest: Identifiable {

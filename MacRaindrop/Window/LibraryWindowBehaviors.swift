@@ -3,9 +3,9 @@ import SwiftUI
 extension View {
     /// What a library window does besides showing the library: hands the menu bar its selection
     /// and history, presents the actions' prompts, keeps the library synced, and answers
-    /// requests from elsewhere in the app (Quick Search's reveal, a bookmark's Edit).
-    func libraryWindowBehaviors(navigation: NavigationModel, prompts: ActionPrompts, showInspector: Binding<Bool>) -> some View {
-        modifier(LibraryWindowBehaviors(navigation: navigation, prompts: prompts, showInspector: showInspector))
+    /// requests from elsewhere in the app (Quick Search's reveal, a newly created item).
+    func libraryWindowBehaviors(navigation: NavigationModel, prompts: ActionPrompts) -> some View {
+        modifier(LibraryWindowBehaviors(navigation: navigation, prompts: prompts))
     }
 }
 
@@ -17,7 +17,6 @@ private struct LibraryWindowBehaviors: ViewModifier {
     @Environment(\.appearsActive) private var appearsActive
     let navigation: NavigationModel
     let prompts: ActionPrompts
-    @Binding var showInspector: Bool
 
     private var selectedRaindrops: [Raindrop] {
         navigation.selection.compactMap(store.raindrop(id:))
@@ -43,12 +42,6 @@ private struct LibraryWindowBehaviors: ViewModifier {
             // A deleted collection can't stay on screen.
             .onChange(of: locationIsMissing) { _, missing in
                 if missing { navigation.go(to: .all) }
-            }
-            // Editing happens in the inspector, so Edit selects the bookmark and shows it.
-            .onChange(of: prompts.editRequest) { _, id in
-                guard let id else { return }
-                navigation.selection = [id]
-                showInspector = true
             }
     }
 

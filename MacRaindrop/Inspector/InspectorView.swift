@@ -17,7 +17,6 @@ struct InspectorView: View {
     }
 
     @Environment(LibraryStore.self) private var store
-    @Environment(ActionPrompts.self) private var prompts
     @Environment(\.undoManager) private var undoManager
     let raindrop: Raindrop
 
@@ -92,7 +91,6 @@ struct InspectorView: View {
             if isSaving { InspectorSavingStatus() }
         }
         .animation(.default, value: isSaving)
-        .onChange(of: prompts.editRequest, initial: true) { takeEditRequest() }
     }
 
     // MARK: Actions
@@ -111,17 +109,6 @@ struct InspectorView: View {
     private func change(_ changes: RaindropChanges) {
         edits.change(changes, in: store, undoManager: undoManager)
     }
-
-    /// Edit (⌘E) on this bookmark puts the cursor in its title.
-    private func takeEditRequest() {
-        guard prompts.editRequest == raindrop.id else { return }
-        prompts.editRequest = nil
-        // Wait for the inspector to be on screen, in case Edit just opened it.
-        Task {
-            try? await Task.sleep(for: .milliseconds(50))
-            focus = .title
-        }
-    }
 }
 
 #Preview("Inspector", traits: .fixedLayout(width: 350, height: 700)) {
@@ -136,6 +123,5 @@ struct InspectorView: View {
             InspectorView(raindrop: raindrop)
                 .inspectorColumnWidth(325)
                 .previewEnvironment(store)
-                .environment(ActionPrompts())
         }
 }

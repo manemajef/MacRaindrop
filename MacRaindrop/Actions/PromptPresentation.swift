@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// Presents what `prompts` asks for (the tags sheet, the delete confirmation)
+    /// Presents what `prompts` asks for (the bookmark and tags sheets, the delete confirmation)
     /// and the store's write failures.
     func presentsPrompts(_ prompts: ActionPrompts) -> some View {
         modifier(PromptPresentation(prompts: prompts))
@@ -10,6 +10,7 @@ extension View {
 
 private struct PromptPresentation: ViewModifier {
     @Environment(LibraryStore.self) private var store
+    @Environment(\.undoManager) private var undoManager
     @Bindable var prompts: ActionPrompts
 
     func body(content: Content) -> some View {
@@ -17,8 +18,8 @@ private struct PromptPresentation: ViewModifier {
             .sheet(item: $prompts.tagging) { request in
                 AddTagsSheet(request: request)
             }
-            .sheet(item: $prompts.newRaindrop) { request in
-                NewRaindropSheet(request: request)
+            .sheet(item: $prompts.bookmarkEditor) { request in
+                BookmarkEditorSheet(request: request, undoManager: undoManager)
             }
             .sheet(item: $prompts.collectionEditor) { request in
                 CollectionEditorSheet(request: request, collection: editedCollection(request))

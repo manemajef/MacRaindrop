@@ -32,7 +32,7 @@ struct ContentView: View {
             .onChange(of: raindrops.map(\.id)) { _, visible in
                 navigation.selection.formIntersection(visible)
             }
-            .libraryWindowBehaviors(navigation: navigation, prompts: prompts, showInspector: $showInspector)
+            .libraryWindowBehaviors(navigation: navigation, prompts: prompts)
     }
 
     // MARK: Layout
