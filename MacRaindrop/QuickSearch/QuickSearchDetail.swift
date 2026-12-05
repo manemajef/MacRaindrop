@@ -11,24 +11,9 @@ struct QuickSearchDetail: View {
         static let contentPadding: CGFloat = 14
         static let sectionSpacing: CGFloat = 12
 
-        // Cover header
-        static let coverMaxHeight: CGFloat = 180
+        // Cover header (its sizes come from the compact field density)
         static let coverCornerRadius: CGFloat = 12
-        static let coverBlurRadius: CGFloat = 16
-        static let coverShadeHeight: CGFloat = 68
-        static let coverShadeOpacity: Double = 0.25
         static let coverBorderOpacity: Double = 0.08
-
-        static let coverlessHeight: CGFloat = 150
-        static let coverlessIconSize: CGFloat = 140
-        static let coverlessBlurRadius: CGFloat = 36
-        static let coverlessIconOpacity: Double = 0.7
-
-        static let badgePadding: CGFloat = 8
-        static let badgeMinSpacing: CGFloat = 8
-        static let sitePillHorizontalPadding: CGFloat = 10
-        static let sitePillHeight: CGFloat = 24
-        static let favoriteBadgeSize: CGFloat = 24
 
         // Summary
         static let summarySpacing: CGFloat = 6
@@ -47,11 +32,6 @@ struct QuickSearchDetail: View {
         // Highlights
         static let sectionHeaderFont: Font = .caption.weight(.semibold)
         static let highlightsSpacing: CGFloat = 8
-        static let highlightRowSpacing: CGFloat = 8
-        static let highlightBarWidth: CGFloat = 3
-        static let highlightBarCornerRadius: CGFloat = 2
-        static let highlightTextLines = 4
-        static let highlightNoteFont: Font = .caption
 
         // Metadata
         static let metadataSpacing: CGFloat = 7
@@ -65,7 +45,12 @@ struct QuickSearchDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Style.sectionSpacing) {
-                DetailCover(raindrop: raindrop)
+                CoverHeader(raindrop: raindrop)
+                    .clipShape(.rect(cornerRadius: Style.coverCornerRadius))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Style.coverCornerRadius)
+                            .strokeBorder(.primary.opacity(Style.coverBorderOpacity))
+                    }
 
                 DetailSummary(raindrop: raindrop)
 
@@ -86,6 +71,7 @@ struct QuickSearchDetail: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.never)
+        .fieldDensity(.compact)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
@@ -93,104 +79,6 @@ struct QuickSearchDetail: View {
 private typealias Style = QuickSearchDetail.Style
 
 // MARK: - Subviews
-
-/// Cover image (or blurred favicon glow when there is no cover) with non-interactive site and
-/// favorite badges floating along the bottom edge.
-private struct DetailCover: View {
-    let raindrop: Raindrop
-
-    var body: some View {
-        Group {
-            if raindrop.coverURL != nil {
-                DetailCoverImage(url: raindrop.coverURL, kind: raindrop.type)
-            } else {
-                DetailCoverlessGlow(domain: raindrop.domain, fallbackSymbol: raindrop.type.systemImage)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            GlassEffectContainer {
-                HStack(alignment: .center) {
-                    if !raindrop.domain.isEmpty {
-                        SiteLabel(raindrop)
-                            .padding(.horizontal, Style.sitePillHorizontalPadding)
-                            .frame(height: Style.sitePillHeight)
-                            .glassEffect(.regular, in: .capsule)
-                            .fixedSize()
-                    }
-                    Spacer(minLength: Style.badgeMinSpacing)
-                    if raindrop.important {
-                        Image(systemName: "heart.fill")
-                            .foregroundStyle(.pink)
-                            .frame(width: Style.favoriteBadgeSize, height: Style.favoriteBadgeSize)
-                            .glassEffect(.regular, in: .circle)
-                            .accessibilityLabel("Favorite")
-                    }
-                }
-            }
-            .padding(Style.badgePadding)
-        }
-        .clipShape(.rect(cornerRadius: Style.coverCornerRadius))
-        .overlay {
-            RoundedRectangle(cornerRadius: Style.coverCornerRadius)
-                .strokeBorder(.primary.opacity(Style.coverBorderOpacity))
-        }
-    }
-}
-
-/// Cover image with a progressive blur and light shade along the bottom so floating badges stay readable.
-private struct DetailCoverImage: View {
-    let url: URL?
-    let kind: Raindrop.Kind
-
-    private var cover: some View {
-        CoverImage(url: url, kind: kind, fillsWidthUpTo: Style.coverMaxHeight)
-    }
-
-    var body: some View {
-        cover
-            .overlay {
-                cover
-                    .blur(radius: Style.coverBlurRadius, opaque: true)
-                    .mask {
-                        LinearGradient(stops: [
-                            .init(color: .clear, location: 0.5),
-                            .init(color: .black, location: 0.85),
-                        ], startPoint: .top, endPoint: .bottom)
-                    }
-                    .allowsHitTesting(false)
-            }
-            .overlay(alignment: .bottom) {
-                LinearGradient(
-                    colors: [.clear, .black.opacity(Style.coverShadeOpacity)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: Style.coverShadeHeight)
-                .allowsHitTesting(false)
-            }
-    }
-}
-
-/// Enlarged, blurred favicon glow shown when a bookmark has no cover image.
-private struct DetailCoverlessGlow: View {
-    let domain: String
-    let fallbackSymbol: String
-
-    var body: some View {
-        Rectangle()
-            .fill(.quaternary)
-            .overlay {
-                Favicon(domain: domain, fallbackSymbol: fallbackSymbol)
-                    .frame(width: Style.coverlessIconSize, height: Style.coverlessIconSize)
-                    .blur(radius: Style.coverlessBlurRadius)
-                    .opacity(Style.coverlessIconOpacity)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: Style.coverlessHeight)
-            .clipped()
-            .accessibilityHidden(true)
-    }
-}
 
 /// Title, optional description, and optional note.
 private struct DetailSummary: View {
@@ -245,7 +133,7 @@ private struct DetailTags: View {
     }
 }
 
-/// Read-only highlight list with color bars.
+/// The highlights under a small heading.
 private struct DetailHighlights: View {
     let highlights: [Raindrop.Highlight]
 
@@ -255,29 +143,12 @@ private struct DetailHighlights: View {
                 .font(Style.sectionHeaderFont)
                 .foregroundStyle(.secondary)
 
-            ForEach(highlights) { highlight in
-                HStack(alignment: .top, spacing: Style.highlightRowSpacing) {
-                    RoundedRectangle(cornerRadius: Style.highlightBarCornerRadius)
-                        .fill(highlight.swiftUIColor)
-                        .frame(width: Style.highlightBarWidth)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(highlight.text)
-                            .font(.callout)
-                            .lineLimit(Style.highlightTextLines)
-                        if !highlight.note.isEmpty {
-                            Text(highlight.note)
-                                .font(Style.highlightNoteFont)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
+            ForEach(highlights) { HighlightRow(highlight: $0) }
         }
     }
 }
 
-/// Read-only bookmark metadata in a two-column key-value list.
+/// The collection and URL, then the shared information rows, as label and value at either edge.
 private struct DetailMetadata: View {
     let raindrop: Raindrop
     let collection: String?
@@ -285,63 +156,21 @@ private struct DetailMetadata: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Style.metadataSpacing) {
             if let collection {
-                DetailMetadataRow("Collection") {
+                LabeledContent("Collection") {
                     CollectionLabel(title: collection, raindrop: raindrop)
                 }
             }
 
-            DetailMetadataRow("URL") {
+            LabeledContent("URL") {
                 Text(raindrop.link.withoutScheme)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
 
-            DetailMetadataRow("Type") {
-                Text(raindrop.type.label)
-            }
-
-            DetailMetadataRow("Saved") {
-                Text(raindrop.created, format: .timestamp)
-            }
-
-            DetailMetadataRow("Updated") {
-                Text(raindrop.lastUpdate, format: .timestamp)
-            }
-
-            if let date = raindrop.reminder?.date {
-                DetailMetadataRow("Reminder") {
-                    Text(date, format: .timestamp)
-                }
-            }
-
-            if raindrop.broken {
-                DetailMetadataRow("Status") {
-                    Label("Link appears broken", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                }
-            }
+            InformationRows(raindrop: raindrop)
         }
+        .labeledContentStyle(MetadataLabeledContentStyle(columnSpacing: Style.metadataColumnSpacing))
         .font(Style.metadataFont)
-    }
-}
-
-private struct DetailMetadataRow<Value: View>: View {
-    let label: String
-    @ViewBuilder let value: () -> Value
-
-    init(_ label: String, @ViewBuilder value: @escaping () -> Value) {
-        self.label = label
-        self.value = value
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Style.metadataColumnSpacing) {
-            Text(label)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: Style.metadataColumnSpacing)
-            value()
-                .multilineTextAlignment(.trailing)
-        }
     }
 }
 

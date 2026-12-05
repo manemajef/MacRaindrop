@@ -32,12 +32,11 @@ struct InspectorView: View {
         Form {
             Section {
                 VStack {
-                    InspectorHeader(
-                        raindrop: raindrop,
+                    CoverHeader(raindrop: raindrop, controls: .interactive(
                         isFavorite: shown.important,
                         canWrite: store.canWrite,
-                        onToggleFavorite: { change(RaindropChanges(important: !shown.important)) }
-                    )
+                        toggleFavorite: { change(RaindropChanges(important: !shown.important)) }
+                    ))
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, Style.headerBleedHorizontal)
                     .padding(.top, Style.headerBleedTop)
@@ -76,12 +75,12 @@ struct InspectorView: View {
 
             if !raindrop.highlights.isEmpty {
                 Section("Highlights") {
-                    ForEach(raindrop.highlights) { InspectorHighlightRow(highlight: $0) }
+                    ForEach(raindrop.highlights) { HighlightRow(highlight: $0) }
                 }
             }
 
             Section("Information") {
-                InspectorInformationRows(raindrop: raindrop)
+                InformationRows(raindrop: raindrop)
             }
         }
         // Glass pills read well here: over the cover, and on the form's grouped background.
