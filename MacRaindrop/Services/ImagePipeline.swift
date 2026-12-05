@@ -277,7 +277,7 @@ nonisolated struct CoverTint: Sendable, Equatable {
         let (target, amount): (Double, Double)
         if isLight {
             // Slightly darker than a light cover, so white/bright covers keep a visible edge.
-            (target, amount) = (0, 0.02)
+            (target, amount) = (0, 0.06)
         } else if luminance < 0.18 {
             // Slightly lighter than a dark cover (e.g. black -> charcoal, dark green -> medium green).
             (target, amount) = (1, luminance < 0.10 ? 0.11 : 0.08)
