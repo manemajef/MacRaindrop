@@ -7,7 +7,8 @@ import SwiftUI
 /// Always editable, with standard controls and no edit mode. A text field saves when it's
 /// committed (Return, or leaving it); menus, tags and toggles save as soon as they change.
 /// Each change can be undone with ⌘Z. `RaindropEdits` shows what's on its way to the server
-/// until the server confirms it.
+/// until the server confirms it. A change is an edit to a `BookmarkDraft`, as in the bookmark
+/// sheet, so both follow the same rules: a cleared title or an invalid link puts the old one back.
 ///
 /// Give it `.id(raindrop.id)`, so another bookmark starts with fresh fields.
 struct InspectorView: View {
@@ -34,7 +35,7 @@ struct InspectorView: View {
                     CoverHeader(raindrop: raindrop, controls: .interactive(
                         isFavorite: shown.important,
                         canWrite: store.canWrite,
-                        toggleFavorite: { change(RaindropChanges(important: !shown.important)) }
+                        toggleFavorite: { edit { $0.important.toggle() } }
                     ))
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, Style.headerBleedHorizontal)
@@ -44,8 +45,8 @@ struct InspectorView: View {
                         title: shown.title,
                         excerpt: shown.excerpt,
                         focus: $focus,
-                        onCommitTitle: commitTitle,
-                        onCommitExcerpt: { change(RaindropChanges(excerpt: $0)) }
+                        onCommitTitle: { title in edit { $0.title = title } },
+                        onCommitExcerpt: { excerpt in edit { $0.excerpt = excerpt } }
                     )
                 }
 
@@ -53,23 +54,23 @@ struct InspectorView: View {
                     note: shown.note,
                     isEmptyInServerCopy: raindrop.note.isEmpty,
                     focus: $focus,
-                    onCommit: { change(RaindropChanges(note: $0)) }
+                    onCommit: { note in edit { $0.note = note } }
                 )
             }
 
             // Every row starts with an icon, so the icons make one column down the left even
             // though Tags runs full width while Collection and URL are label and value.
             Section {
-                CollectionPickerRow(collectionID: shown.collectionID, help: "Move to Another Collection") {
-                    change(RaindropChanges(collectionID: $0))
+                CollectionPickerRow(collectionID: shown.collectionID, help: "Move to Another Collection") { id in
+                    edit { $0.collectionID = id }
                 }
-                TagsRow(tags: shown.tags, knownTags: store.tags.map(\.name)) {
-                    change(RaindropChanges(tags: $0))
+                TagsRow(tags: shown.tags, knownTags: store.tags.map(\.name)) { tags in
+                    edit { $0.tags = tags }
                 }
             }
 
             Section {
-                URLRow(link: shown.link, focus: $focus, onCommit: commitLink)
+                URLRow(link: shown.link, focus: $focus) { link in edit { $0.link = link } }
             }
 
             if !raindrop.highlights.isEmpty {
@@ -95,19 +96,11 @@ struct InspectorView: View {
 
     // MARK: Actions
 
-    private func commitTitle(_ value: String) {
-        // A bookmark needs a title; clearing it puts the old one back.
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { change(RaindropChanges(title: trimmed)) }
-    }
-
-    private func commitLink(_ value: String) {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { change(RaindropChanges(link: trimmed)) }
-    }
-
-    private func change(_ changes: RaindropChanges) {
-        edits.change(changes, in: store, undoManager: undoManager)
+    /// Makes `change` to the bookmark as shown and saves what that changed, if anything.
+    private func edit(_ change: (inout BookmarkDraft) -> Void) {
+        var draft = BookmarkDraft(shown)
+        change(&draft)
+        edits.change(draft.changes(from: shown), in: store, undoManager: undoManager)
     }
 }
 

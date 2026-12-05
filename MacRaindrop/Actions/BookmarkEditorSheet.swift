@@ -63,7 +63,7 @@ struct BookmarkEditorSheet: View {
 
     /// The link as typed, with `https://` added when there's no scheme. Nil until it looks like
     /// a web address.
-    private var link: String? { Self.normalizedLink(draft.link) }
+    private var link: String? { BookmarkDraft.webAddress(draft.link) }
 
     /// The preview, if it's for the link in the field.
     private var currentPreview: LinkPreview? { previewedLink == link ? preview : nil }
@@ -208,8 +208,7 @@ struct BookmarkEditorSheet: View {
     /// Hands what changed to the bookmark's edits, which save it, show it until the server
     /// confirms it, and register its undo.
     private func saveEdit(of original: Raindrop) {
-        var changes = draft.changes(from: original)
-        if changes.link != nil { changes.link = link }
+        let changes = draft.changes(from: original)
         if changes != RaindropChanges() {
             RaindropEdits.edits(for: original.id).change(changes, in: store, undoManager: undoManager)
         }
@@ -243,57 +242,6 @@ struct BookmarkEditorSheet: View {
                 isSaving = false
             }
         }
-    }
-
-    /// `text` as a web address, adding `https://` when it has no scheme. Nil unless it has a
-    /// host with a dot in it (or is `localhost`).
-    static func normalizedLink(_ text: String) -> String? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !trimmed.contains(" ") else { return nil }
-        let candidate = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
-        guard let url = URL(string: candidate),
-              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              let host = url.host(), host.contains(".") || host == "localhost"
-        else { return nil }
-        return url.absoluteString
-    }
-}
-
-/// What the bookmark sheet shows and saves.
-struct BookmarkDraft: Equatable {
-    var link = ""
-    /// Nil until typed in, so a new bookmark's title and description can follow its preview.
-    var title: String?
-    var excerpt: String?
-    var note = ""
-    var collectionID: RaindropCollection.ID
-    var tags: [String] = []
-    var important = false
-}
-
-extension BookmarkDraft {
-    init(_ raindrop: Raindrop) {
-        self.init(
-            link: raindrop.link, title: raindrop.title, excerpt: raindrop.excerpt, note: raindrop.note,
-            collectionID: raindrop.collectionID, tags: raindrop.tags, important: raindrop.important
-        )
-    }
-
-    /// The fields that differ from `raindrop`, trimmed. A cleared title isn't a change, since a
-    /// bookmark needs one, as in the inspector.
-    func changes(from raindrop: Raindrop) -> RaindropChanges {
-        func trimmed(_ text: String?) -> String? {
-            text?.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        var changes = RaindropChanges()
-        if let title = trimmed(title), !title.isEmpty, title != raindrop.title { changes.title = title }
-        if let excerpt = trimmed(excerpt), excerpt != raindrop.excerpt { changes.excerpt = excerpt }
-        if let note = trimmed(note), note != raindrop.note { changes.note = note }
-        if let link = trimmed(link), link != raindrop.link { changes.link = link }
-        if tags != raindrop.tags { changes.tags = tags }
-        if important != raindrop.important { changes.important = important }
-        if collectionID != raindrop.collectionID { changes.collectionID = collectionID }
-        return changes
     }
 }
 
