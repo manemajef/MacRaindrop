@@ -102,6 +102,28 @@ extension LibraryStore {
         return count
     }
 
+    /// The covers of a collection's newest bookmarks that have one, at most `CollectionCover.limit`,
+    /// for its card. Like `count(for:)`, only the collection's own bookmarks, not its
+    /// subcollections'.
+    func covers(for id: RaindropCollection.ID) -> [CollectionCover] {
+        // Read `raindrops` even when the answer is remembered, so the caller still observes it.
+        let all = raindrops
+        if let collectionCovers { return collectionCovers[id] ?? [] }
+        // One pass for every collection, rather than a filtered, sorted list per card.
+        var byCollection: [RaindropCollection.ID: [Raindrop]] = [:]
+        for raindrop in all where !raindrop.isInTrash && raindrop.coverURL != nil {
+            byCollection[raindrop.collectionID, default: []].append(raindrop)
+        }
+        let covers = byCollection.mapValues { raindrops in
+            raindrops
+                .sorted(by: RaindropSort.newest.areInIncreasingOrder)
+                .prefix(CollectionCover.limit)
+                .compactMap { raindrop in raindrop.coverURL.map { CollectionCover(url: $0, kind: raindrop.type) } }
+        }
+        collectionCovers = covers
+        return covers[id] ?? []
+    }
+
     func canModify(_ ids: some Sequence<Raindrop.ID>) -> Bool {
         canWrite && pendingIDs.isDisjoint(with: ids)
     }
@@ -133,4 +155,13 @@ extension LibraryStore {
     func canAddRaindrops(to id: RaindropCollection.ID) -> Bool {
         canWrite && (id == SystemCollectionID.unsorted || (collection(id: id)?.access.level ?? 0) >= 3)
     }
+}
+
+/// One bookmark's cover on a collection's card, with its kind for the placeholder shown while it
+/// loads.
+struct CollectionCover: Hashable {
+    static let limit = 4
+
+    let url: URL
+    let kind: Raindrop.Kind
 }

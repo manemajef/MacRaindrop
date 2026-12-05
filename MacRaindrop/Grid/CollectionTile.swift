@@ -48,7 +48,7 @@ struct CollectionTile: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(Text("^[\(itemCount) item](inflect: true)"))
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        
+            
 //            .overlay {
 //                if isDropTarget || isSelected {
 //                   Capsule()
@@ -85,14 +85,6 @@ struct CollectionTile: View {
 //        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
         
-}
-
-struct CollectionTilePill: View {
-    var title: String = "title"
-    var body: some View {
-        Text(title)
-        
-    }
 }
 
 

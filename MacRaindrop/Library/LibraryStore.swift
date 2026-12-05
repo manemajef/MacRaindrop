@@ -79,6 +79,9 @@ final class LibraryStore {
     /// How many raindrops each query matches, for the sidebar badges, until `raindrops` changes.
     /// Counted the first time a row asks, not once per row redraw.
     @ObservationIgnored var countResults: [LibraryQuery: Int] = [:]
+    /// Each collection's newest covers, for its card, until `raindrops` changes. Worked out for
+    /// every collection at once the first time a card asks.
+    @ObservationIgnored var collectionCovers: [RaindropCollection.ID: [CollectionCover]]?
     /// What queries need to know about the whole library, such as which raindrops are duplicates.
     @ObservationIgnored private(set) var queryContext = LibraryQuery.Context(raindrops: [])
     /// The Quick Search index, built in the background on first use, until the library changes.
@@ -296,6 +299,7 @@ final class LibraryStore {
         indexByID = Dictionary(raindrops.enumerated().map { ($1.id, $0) }) { first, _ in first }
         queryResults = [:]
         countResults = [:]
+        collectionCovers = nil
         queryContext = LibraryQuery.Context(raindrops: raindrops)
 
         // The tags of what All shows, so each count is what that tag's row would list.
