@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// Always editable, with standard controls and no edit mode. A text field saves when it's
 /// committed (Return, or leaving it); menus, tags and toggles save as soon as they change.
-/// Each change can be undone with ⌘Z. `InspectorEdits` shows what's on its way to the server
+/// Each change can be undone with ⌘Z. `RaindropEdits` shows what's on its way to the server
 /// until the server confirms it.
 ///
 /// Give it `.id(raindrop.id)`, so another bookmark starts with fresh fields.
@@ -21,15 +21,12 @@ struct InspectorView: View {
     @Environment(\.undoManager) private var undoManager
     let raindrop: Raindrop
 
-    @FocusState private var focus: InspectorFieldID?
+    @FocusState private var focus: RaindropField?
 
-    private var edits: InspectorEdits { .edits(for: raindrop.id) }
+    private var edits: RaindropEdits { .edits(for: raindrop.id) }
     /// What's on screen: the server's copy with any unsaved edits on top.
     private var shown: Raindrop { edits.displayed(raindrop) }
     private var isSaving: Bool { edits.isBusy || store.pendingIDs.contains(raindrop.id) }
-    private var collectionSymbol: String {
-        shown.collectionID == SystemCollectionID.unsorted ? "tray" : "folder"
-    }
 
     var body: some View {
         Form {
@@ -45,7 +42,7 @@ struct InspectorView: View {
                     .padding(.horizontal, Style.headerBleedHorizontal)
                     .padding(.top, Style.headerBleedTop)
 
-                    InspectorSummaryFields(
+                    TitleDescriptionFields(
                         title: shown.title,
                         excerpt: shown.excerpt,
                         focus: $focus,
@@ -54,7 +51,7 @@ struct InspectorView: View {
                     )
                 }
 
-                InspectorNoteField(
+                NoteField(
                     note: shown.note,
                     isEmptyInServerCopy: raindrop.note.isEmpty,
                     focus: $focus,
@@ -65,14 +62,16 @@ struct InspectorView: View {
             // Every row starts with an icon, so the icons make one column down the left even
             // though Tags runs full width while Collection and URL are label and value.
             Section {
-                collectionRow
-                TagEditor(tags: shown.tags, knownTags: store.tags.map(\.name)) {
+                CollectionPickerRow(collectionID: shown.collectionID, help: "Move to Another Collection") {
+                    change(RaindropChanges(collectionID: $0))
+                }
+                TagsRow(tags: shown.tags, knownTags: store.tags.map(\.name)) {
                     change(RaindropChanges(tags: $0))
                 }
             }
 
             Section {
-                InspectorURLRow(link: shown.link, focus: $focus, onCommit: commitLink)
+                URLRow(link: shown.link, focus: $focus, onCommit: commitLink)
             }
 
             if !raindrop.highlights.isEmpty {
@@ -95,19 +94,6 @@ struct InspectorView: View {
         }
         .animation(.default, value: isSaving)
         .onChange(of: prompts.editRequest, initial: true) { takeEditRequest() }
-    }
-
-    private var collectionRow: some View {
-        LabeledContent {
-            PillMenu(store.collectionTitle(for: shown.collectionID), systemImage: collectionSymbol) {
-                CollectionMenuItems(isDisabled: { $0 == shown.collectionID }) { id in
-                    change(RaindropChanges(collectionID: id))
-                }
-            }
-            .help("Move to Another Collection")
-        } label: {
-            InspectorRowLabel(title: "Collection", systemImage: collectionSymbol)
-        }
     }
 
     // MARK: Actions

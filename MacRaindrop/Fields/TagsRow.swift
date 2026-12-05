@@ -7,7 +7,7 @@ import SwiftUI
 /// `TagMatcher`. Return or `+` adds what's typed, Delete in an empty field removes the last tag,
 /// and `+` with nothing typed puts the cursor in the field. Every change goes to `commit` with
 /// the whole list, so each is one write.
-struct TagEditor: View {
+struct TagsRow: View {
     let tags: [String]
     /// Every known tag, most used first.
     let knownTags: [String]
@@ -24,7 +24,7 @@ struct TagEditor: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             // The row's label, lined up with the icons of the rows around it.
-            InspectorRowIcon(systemImage: "number")
+            RowIcon(systemImage: "number")
 
             FlowLayout(spacing: 6) {
                 ForEach(tags, id: \.self) { tag in
@@ -84,7 +84,7 @@ struct TagEditor: View {
     @Previewable @State var tags = ["design", "swiftui", "to-read"]
     Form {
         Section {
-            TagEditor(tags: tags, knownTags: ["design", "development", "swift", "swiftui", "to-read", "reading"]) {
+            TagsRow(tags: tags, knownTags: ["design", "development", "swift", "swiftui", "to-read", "reading"]) {
                 tags = $0
             }
         }

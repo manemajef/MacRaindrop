@@ -56,13 +56,7 @@ struct CollectionEditorSheet: View {
                 }
 
                 Section {
-                    LabeledContent("Location") {
-                        PillMenu {
-                            ParentCollectionLabel(parentID: parentID)
-                        } items: {
-                            ParentCollectionMenuItems(isDisabled: isUnavailableParent) { parentID = $0 }
-                        }
-                    }
+                    CollectionPickerRow(parentID: parentID, isDisabled: isUnavailableParent) { parentID = $0 }
                 }
             }
             .formStyle(.grouped)

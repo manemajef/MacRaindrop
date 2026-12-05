@@ -1,7 +1,12 @@
 import SwiftUI
 
-/// Editable title and description fields at the top of the inspector.
-struct InspectorSummaryFields: View {
+/// A raindrop's text fields, for keyboard focus.
+nonisolated enum RaindropField: Hashable, Sendable {
+    case title, excerpt, note, link
+}
+
+/// A raindrop's title and description as full-width fields, as at the top of the inspector.
+struct TitleDescriptionFields: View {
     private enum Style {
         static let titleFont: Font = .title3.weight(.semibold)
         static let titleLines = 1...6
@@ -10,7 +15,7 @@ struct InspectorSummaryFields: View {
 
     let title: String
     let excerpt: String
-    var focus: FocusState<InspectorFieldID?>.Binding
+    var focus: FocusState<RaindropField?>.Binding
     let onCommitTitle: (String) -> Void
     let onCommitExcerpt: (String) -> Void
 
@@ -33,15 +38,15 @@ struct InspectorSummaryFields: View {
     }
 }
 
-/// Editable note field in the inspector's first section.
-struct InspectorNoteField: View {
+/// A raindrop's note as a full-width field, gray, and lighter while empty.
+struct NoteField: View {
     private enum Style {
         static let noteLines = 1...12
     }
 
     let note: String
     let isEmptyInServerCopy: Bool
-    var focus: FocusState<InspectorFieldID?>.Binding
+    var focus: FocusState<RaindropField?>.Binding
     let onCommit: (String) -> Void
 
     var body: some View {
@@ -55,15 +60,16 @@ struct InspectorNoteField: View {
     }
 }
 
-/// Editable URL row: gray and single-line until clicked, then expands to show the full address.
-struct InspectorURLRow: View {
+/// A raindrop's URL as a form row: gray and single-line until clicked, then expands to show the
+/// full address.
+struct URLRow: View {
     private enum Style {
         static let collapsedLines = 1...1
         static let expandedLines = 1...6
     }
 
     let link: String
-    var focus: FocusState<InspectorFieldID?>.Binding
+    var focus: FocusState<RaindropField?>.Binding
     let onCommit: (String) -> Void
 
     private var isFocused: Bool { focus.wrappedValue == .link }
@@ -74,7 +80,7 @@ struct InspectorURLRow: View {
             displayedValue: { $0.withoutScheme },
             commit: onCommit
         ) {
-            InspectorRowLabel(title: "URL", systemImage: "link")
+            RowLabel(title: "URL", systemImage: "link")
         }
         // Gray until clicked, like an address bar.
         .foregroundStyle(isFocused ? Color.fieldPrimary : Color.fieldSecondary)
@@ -89,17 +95,17 @@ struct InspectorURLRow: View {
 
 // MARK: - Previews
 
-#Preview("Inspector Fields") {
+#Preview("Raindrop Text Fields") {
     @Previewable @State var title = "Designing Fluid Interfaces"
     @Previewable @State var excerpt = "Explore the gestures and motion design behind modern Apple interfaces."
     @Previewable @State var note = ""
     @Previewable @State var link = "https://developer.apple.com/videos/play/wwdc2018/803/"
-    @Previewable @FocusState var focus: InspectorFieldID?
+    @Previewable @FocusState var focus: RaindropField?
 
     Form {
         Section {
             VStack {
-                InspectorSummaryFields(
+                TitleDescriptionFields(
                     title: title,
                     excerpt: excerpt,
                     focus: $focus,
@@ -107,12 +113,12 @@ struct InspectorURLRow: View {
                     onCommitExcerpt: { excerpt = $0 }
                 )
             }
-            InspectorNoteField(note: note, isEmptyInServerCopy: note.isEmpty, focus: $focus) {
+            NoteField(note: note, isEmptyInServerCopy: note.isEmpty, focus: $focus) {
                 note = $0
             }
         }
         Section {
-            InspectorURLRow(link: link, focus: $focus) { link = $0 }
+            URLRow(link: link, focus: $focus) { link = $0 }
         }
     }
     .formStyle(.grouped)

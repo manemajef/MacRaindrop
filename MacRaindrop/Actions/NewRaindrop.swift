@@ -63,10 +63,6 @@ struct NewRaindropSheet: View {
         Binding { excerptOverride ?? currentPreview?.excerpt ?? "" } set: { excerptOverride = $0 }
     }
 
-    private var collectionSymbol: String {
-        collectionID == SystemCollectionID.unsorted ? "tray" : "folder"
-    }
-
     private var canSave: Bool {
         link != nil && !isSaving && store.canAddRaindrops(to: collectionID)
     }
@@ -87,18 +83,12 @@ struct NewRaindropSheet: View {
                 }
 
                 Section {
-                    LabeledContent {
-                        PillMenu(store.collectionTitle(for: collectionID), systemImage: collectionSymbol) {
-                            CollectionMenuItems(isDisabled: { $0 == collectionID || !store.canAddRaindrops(to: $0) }) {
-                                collectionID = $0
-                            }
-                        }
-                    } label: {
-                        InspectorRowLabel(title: "Collection", systemImage: collectionSymbol)
+                    CollectionPickerRow(collectionID: collectionID, isDisabled: { !store.canAddRaindrops(to: $0) }) {
+                        collectionID = $0
                     }
-                    TagEditor(tags: tags, knownTags: store.tags.map(\.name)) { tags = $0 }
+                    TagsRow(tags: tags, knownTags: store.tags.map(\.name)) { tags = $0 }
                     Toggle(isOn: $important) {
-                        InspectorRowLabel(title: "Favorite", systemImage: "heart")
+                        RowLabel(title: "Favorite", systemImage: "heart")
                     }
                 }
             }
@@ -116,7 +106,7 @@ struct NewRaindropSheet: View {
 
     private var linkRow: some View {
         HStack(spacing: 8) {
-            InspectorRowIcon(systemImage: "link")
+            RowIcon(systemImage: "link")
             TextField(text: $linkText, prompt: Text("Paste or type a link")) { Text("Link") }
                 .labelsHidden()
                 .textFieldStyle(.plain)

@@ -1,10 +1,5 @@
 import SwiftUI
 
-/// The inspector's text fields, for keyboard focus.
-nonisolated enum InspectorFieldID: Hashable, Sendable {
-    case title, excerpt, note, link
-}
-
 /// A standard text field that keeps what's typed to itself until Return or leaving the field,
 /// then hands it to `commit` if it changed. Escape puts the saved value back.
 ///
@@ -13,12 +8,13 @@ nonisolated enum InspectorFieldID: Hashable, Sendable {
 ///
 /// `displayedValue` shows a shorter form while the field isn't being edited, such as a URL
 /// without its scheme; clicking in shows the real value.
-struct CommitTextField<Label: View>: View {
+struct CommitTextField<Field: Hashable, Label: View>: View {
     let value: String
     var prompt: String
     var axis: Axis = .horizontal
-    let field: InspectorFieldID
-    var focus: FocusState<InspectorFieldID?>.Binding
+    /// This field's value in `focus`.
+    let field: Field
+    var focus: FocusState<Field?>.Binding
     var displayedValue: (String) -> String = { $0 }
     let commit: (String) -> Void
     @ViewBuilder var label: () -> Label
@@ -60,23 +56,11 @@ struct CommitTextField<Label: View>: View {
     }
 }
 
-extension String {
-    /// The URL as an address bar shows it: no `https://` or `http://`, and no trailing slash.
-    var withoutScheme: String {
-        var url = self
-        for scheme in ["https://", "http://"] where url.lowercased().hasPrefix(scheme) {
-            url.removeFirst(scheme.count)
-        }
-        if url.hasSuffix("/") { url.removeLast() }
-        return url
-    }
-}
-
 extension CommitTextField where Label == EmptyView {
     /// A field with only a prompt, for a form row of its own.
     init(
         value: String, prompt: String, axis: Axis = .horizontal,
-        field: InspectorFieldID, focus: FocusState<InspectorFieldID?>.Binding,
+        field: Field, focus: FocusState<Field?>.Binding,
         displayedValue: @escaping (String) -> String = { $0 },
         commit: @escaping (String) -> Void
     ) {
@@ -87,51 +71,4 @@ extension CommitTextField where Label == EmptyView {
             EmptyView()
         }
     }
-}
-
-extension View {
-    /// Lays a label-less field out like Reminders' title and notes: the full row, text leading.
-    /// A grouped form otherwise treats it as a row's value and right-aligns it.
-    func fullWidthField() -> some View {
-        labelsHidden()
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// A form row's icon: gray, in a fixed-width column so the icons of every row line up,
-/// whatever each symbol's width.
-struct InspectorRowIcon: View {
-    let systemImage: String
-
-    var body: some View {
-        Image(systemName: systemImage)
-            .foregroundStyle(.secondary)
-            .frame(width: 20)
-            .accessibilityHidden(true)
-    }
-}
-
-/// A form row's label as Reminders draws them: a gray icon in a fixed-width column, so the icons
-/// of every row line up, then the title.
-struct InspectorRowLabel: View {
-    let title: String
-    let systemImage: String
-
-    var body: some View {
-        Label {
-            // Primary even when the row's value is styled otherwise, like the URL's gray.
-            Text(title).foregroundStyle(Color.fieldPrimary)
-        } icon: {
-            InspectorRowIcon(systemImage: systemImage)
-        }
-    }
-}
-
-extension Color {
-    // Concrete NSColor-backed colors for editable fields: AppKit's field editor ignores
-    // hierarchical SwiftUI styles like `.secondary`, turning text primary while and after editing.
-    static let fieldPrimary = Color(nsColor: .labelColor)
-    static let fieldSecondary = Color(nsColor: .secondaryLabelColor)
-    static let fieldTertiary = Color(nsColor: .tertiaryLabelColor)
 }

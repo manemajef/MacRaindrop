@@ -1,28 +1,29 @@
 import Foundation
 import Observation
 
-/// The inspector's edits to one raindrop that haven't reached the server yet.
+/// Edits to one raindrop that haven't reached the server yet, from fields that save as soon as
+/// they're committed, such as the inspector's.
 ///
-/// Every field in the inspector saves on its own, as soon as it's committed. The store takes
-/// one write per raindrop at a time and drops any sent while one is pending, so changes made
-/// during a save collect here and go out together as soon as it finishes. Until then the
-/// inspector shows them, so nothing typed flickers back to the old value.
+/// Each change is saved on its own. The store takes one write per raindrop at a time and drops
+/// any sent while one is pending, so changes made during a save collect here and go out
+/// together as soon as it finishes. Until then the fields show them, so nothing typed flickers
+/// back to the old value.
 ///
 /// There's one per raindrop, from `edits(for:)`, so a change undone after another bookmark
 /// was selected still joins the same queue.
 @Observable
-final class InspectorEdits {
+final class RaindropEdits {
     let raindropID: Raindrop.ID
     private(set) var unsaved = RaindropChanges()
     private(set) var isSaving = false
     /// Whether a save is waiting for another write to this raindrop to finish.
     private var isWaiting = false
 
-    private static var all: [Raindrop.ID: InspectorEdits] = [:]
+    private static var all: [Raindrop.ID: RaindropEdits] = [:]
 
-    static func edits(for id: Raindrop.ID) -> InspectorEdits {
+    static func edits(for id: Raindrop.ID) -> RaindropEdits {
         if let edits = all[id] { return edits }
-        let edits = InspectorEdits(raindropID: id)
+        let edits = RaindropEdits(raindropID: id)
         all[id] = edits
         return edits
     }
@@ -34,7 +35,7 @@ final class InspectorEdits {
     /// Whether anything is waiting for, or on its way to, the server.
     var isBusy: Bool { isSaving || unsaved != RaindropChanges() }
 
-    /// `raindrop` as the inspector should show it: the server's copy with the unsaved edits on top.
+    /// `raindrop` as fields should show it: the server's copy with the unsaved edits on top.
     func displayed(_ raindrop: Raindrop) -> Raindrop {
         var raindrop = unsaved.applied(to: raindrop)
         if let tags = unsaved.tags { raindrop.tags = tags }

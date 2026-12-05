@@ -45,3 +45,15 @@ extension Raindrop.Highlight {
         }
     }
 }
+
+extension String {
+    /// The URL as an address bar shows it: no `https://` or `http://`, and no trailing slash.
+    var withoutScheme: String {
+        var url = self
+        for scheme in ["https://", "http://"] where url.lowercased().hasPrefix(scheme) {
+            url.removeFirst(scheme.count)
+        }
+        if url.hasSuffix("/") { url.removeLast() }
+        return url
+    }
+}
