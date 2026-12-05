@@ -40,9 +40,11 @@ struct GridView: View {
                 if !collections.isEmpty {
                     CollectionSection(
                         collections: collections,
-                        selection: $controller.selectedCollection,
+                        selection: controller.selectedCollections,
                         open: openCollection,
-                        didSelect: { selection = [] }
+                        click: { id in
+                            controller.clickCollection(id, in: collections, selection: &selection, open: openCollection)
+                        }
                     )
                     SectionHeader(title: "Bookmarks", count: raindrops.count)
                         .frame(height: Style.headerHeight)

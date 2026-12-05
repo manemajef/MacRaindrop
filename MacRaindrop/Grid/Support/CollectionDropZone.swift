@@ -98,7 +98,7 @@ final class CollectionDropView: NSView {
     override func performDragOperation(_ info: any NSDraggingInfo) -> Bool {
         let items = info.draggingPasteboard.pasteboardItems ?? []
         let bookmarks = decode(RaindropLink.self, Self.bookmarkType, from: items).map(\.id)
-        let collections = decode(CollectionDrag.self, Self.collectionType, from: items).map(\.id)
+        let collections = decode(CollectionDrag.self, Self.collectionType, from: items).flatMap(\.ids)
         guard !bookmarks.isEmpty || !collections.isEmpty else { return false }
         drop(bookmarks, collections)
         return true
@@ -117,7 +117,7 @@ final class CollectionDropView: NSView {
     private func operation(for info: any NSDraggingInfo) -> NSDragOperation {
         guard canWrite, let collection else { return [] }
         let items = info.draggingPasteboard.pasteboardItems ?? []
-        let droppingOnItself = decode(CollectionDrag.self, Self.collectionType, from: items).contains { $0.id == collection }
+        let droppingOnItself = decode(CollectionDrag.self, Self.collectionType, from: items).contains { $0.ids.contains(collection) }
         return droppingOnItself ? [] : .move
     }
 

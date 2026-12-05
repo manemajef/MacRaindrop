@@ -40,8 +40,9 @@ final class ActionPrompts {
     }
 
     /// Asks before deleting, since the collections inside go too and the bookmarks move to the Trash.
-    func deleteCollection(_ id: RaindropCollection.ID) {
-        collectionDeletion = CollectionDeletionRequest(collectionID: id)
+    func deleteCollections(_ ids: [RaindropCollection.ID]) {
+        guard !ids.isEmpty else { return }
+        collectionDeletion = CollectionDeletionRequest(collectionIDs: ids)
     }
 
     /// Moves raindrops to the Trash right away, since that can be undone from there. If any are
@@ -105,7 +106,7 @@ struct CollectionEditorRequest: Identifiable {
 
 struct CollectionDeletionRequest: Identifiable {
     let id = UUID()
-    let collectionID: RaindropCollection.ID
+    let collectionIDs: [RaindropCollection.ID]
 }
 
 enum RevealRequest: Equatable {

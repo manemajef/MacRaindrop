@@ -16,13 +16,15 @@ final class GridController {
         let animated: Bool
     }
 
-    /// The selected collection. Collection selection is singular and never mixed with bookmarks.
-    var selectedCollection: RaindropCollection.ID?
+    /// The selected collections. Never mixed with bookmarks, since the two have different actions.
+    var selectedCollections: Set<RaindropCollection.ID> = []
     /// Observed only by `GridScrollAnchorModifier` so scrolling never invalidates the rest of the grid.
     var scrollRequest: ScrollRequest?
 
     /// Where ⇧-click and ⇧-arrow extend the selection from.
     @ObservationIgnored var anchor: Raindrop.ID?
+    /// Where ⇧-click extends the collection selection from.
+    @ObservationIgnored var collectionAnchor: RaindropCollection.ID?
     /// The card the arrow keys move from.
     @ObservationIgnored var cursor: Raindrop.ID?
     /// The cards on screen, kept outside SwiftUI's observation so scrolling doesn't redraw the grid.
@@ -55,7 +57,7 @@ final class GridController {
         if event?.clickCount == 2 {
             open(id)
         } else if flags.contains(.command) {
-            selectedCollection = nil
+            selectedCollections = []
             selection.formSymmetricDifference([id])
             anchor = id
             cursor = id
@@ -66,8 +68,35 @@ final class GridController {
         }
     }
 
+    /// Click, ⌘-click and ⇧-click on a collection chip, as on a card. Selecting a collection clears
+    /// the bookmark selection, and a double click opens the collection.
+    func clickCollection(
+        _ id: RaindropCollection.ID,
+        in collections: [RaindropCollection],
+        selection: inout Set<Raindrop.ID>,
+        open: (RaindropCollection.ID) -> Void
+    ) {
+        keys.focus()
+        let event = NSApp.currentEvent
+        let flags = event?.modifierFlags ?? []
+        if event?.clickCount == 2 { return open(id) }
+        selection = []
+        if flags.contains(.command) {
+            selectedCollections.formSymmetricDifference([id])
+            collectionAnchor = id
+        } else if flags.contains(.shift),
+                  let anchor = collectionAnchor,
+                  let from = collections.firstIndex(where: { $0.id == anchor }),
+                  let to = collections.firstIndex(where: { $0.id == id }) {
+            selectedCollections = Set(collections[min(from, to)...max(from, to)].map(\.id))
+        } else {
+            selectedCollections = [id]
+            collectionAnchor = id
+        }
+    }
+
     func select(_ id: Raindrop.ID, selection: inout Set<Raindrop.ID>) {
-        selectedCollection = nil
+        selectedCollections = []
         selection = [id]
         anchor = id
         cursor = id
@@ -79,14 +108,14 @@ final class GridController {
               let from = raindrops.firstIndex(where: { $0.id == anchor }),
               let to = raindrops.firstIndex(where: { $0.id == id })
         else { return select(id, selection: &selection) }
-        selectedCollection = nil
+        selectedCollections = []
         selection = Set(raindrops[min(from, to)...max(from, to)].map(\.id))
         cursor = id
     }
 
     func clearSelection(_ selection: inout Set<Raindrop.ID>) {
         selection = []
-        selectedCollection = nil
+        selectedCollections = []
     }
 
     /// Moves selection with the arrow keys and returns the card + anchor to scroll to if off-screen.
@@ -302,7 +331,7 @@ private struct GridBehaviorModifier: ViewModifier {
                     delete: { prompts.delete(selected, in: store) },
                     clear: { controller.clearSelection(&selection) },
                     selectAll: {
-                        controller.selectedCollection = nil
+                        controller.selectedCollections = []
                         selection = Set(raindrops.map(\.id))
                     },
                     copy: { selected.compactMap(\.url) }
@@ -324,8 +353,12 @@ private struct GridBehaviorModifier: ViewModifier {
     }
 
     private func openSelection() {
-        if let selectedCollection = controller.selectedCollection {
-            return openCollection(selectedCollection)
+        // Return opens a collection only when it's the one selected: several have no one place to go.
+        if !controller.selectedCollections.isEmpty {
+            if controller.selectedCollections.count == 1, let id = controller.selectedCollections.first {
+                openCollection(id)
+            }
+            return
         }
         for raindrop in selected {
             if let url = raindrop.url { openURL(url) }

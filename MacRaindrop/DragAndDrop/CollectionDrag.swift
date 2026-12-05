@@ -1,9 +1,18 @@
 import CoreTransferable
 import UniformTypeIdentifiers
 
-/// A dragged collection. It only means something inside the app.
+/// Dragged collections: one from the sidebar, or every selected chip in the grid. It only means
+/// something inside the app.
 nonisolated struct CollectionDrag: Codable, Transferable {
-    let id: RaindropCollection.ID
+    let ids: [RaindropCollection.ID]
+
+    init(ids: [RaindropCollection.ID]) {
+        self.ids = ids
+    }
+
+    init(id: RaindropCollection.ID) {
+        self.init(ids: [id])
+    }
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .raindropCollection)

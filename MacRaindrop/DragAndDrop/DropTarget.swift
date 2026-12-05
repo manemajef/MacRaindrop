@@ -57,7 +57,7 @@ private struct DropTarget: ViewModifier {
 
     private func drop(_ providers: [NSItemProvider]) async {
         let bookmarks = await load(RaindropLink.self, from: providers, type: .raindropBookmark).map(\.id)
-        let collections = await load(CollectionDrag.self, from: providers, type: .raindropCollection).map(\.id)
+        let collections = await load(CollectionDrag.self, from: providers, type: .raindropCollection).flatMap(\.ids)
         let action = LibraryDrop(target: target, store: store, prompts: prompts)
         if !bookmarks.isEmpty { await action.bookmarks(bookmarks) }
         for id in collections { await action.collection(id) }

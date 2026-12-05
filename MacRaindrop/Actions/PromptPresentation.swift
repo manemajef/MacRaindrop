@@ -25,17 +25,23 @@ private struct PromptPresentation: ViewModifier {
                 CollectionEditorSheet(request: request, collection: editedCollection(request))
             }
             .confirmationDialog(
-                prompts.collectionDeletion.map { "Delete “\(store.collectionTitle(for: $0.collectionID))”?" } ?? "",
+                prompts.collectionDeletion.map(collectionDeletionTitle) ?? "",
                 isPresented: isPresented(\.collectionDeletion),
                 presenting: prompts.collectionDeletion
             ) { request in
-                Button("Delete Collection", role: .destructive) {
+                let ids = request.collectionIDs
+                Button(ids.count == 1 ? "Delete Collection" : "Delete Collections", role: .destructive) {
                     Task {
-                        await store.attempt("Couldn't Delete Collection") { try await store.deleteCollection(request.collectionID) }
+                        await store.attempt(ids.count == 1 ? "Couldn't Delete Collection" : "Couldn't Delete Collections") {
+                            // One inside another goes with it, so it's skipped once gone.
+                            for id in ids where store.collection(id: id) != nil {
+                                try await store.deleteCollection(id)
+                            }
+                        }
                     }
                 }
             } message: { request in
-                Text(collectionDeletionMessage(request.collectionID))
+                Text(collectionDeletionMessage(request.collectionIDs))
             }
             .confirmationDialog(
                 prompts.deletion.map { $0.ids.count == 1 ? "Delete this bookmark immediately?" : "Delete \($0.ids.count) bookmarks immediately?" } ?? "",
@@ -62,18 +68,29 @@ private struct PromptPresentation: ViewModifier {
         if case .edit(let id) = request.mode { store.collection(id: id) } else { nil }
     }
 
-    /// What goes with the collection: the ones inside it, and its bookmarks, which move to the Trash.
-    private func collectionDeletionMessage(_ id: RaindropCollection.ID) -> String {
-        let nested = store.descendants(of: id)
-        let bookmarks = ([id] + nested).reduce(0) { $0 + store.count(for: .collection($1)) }
+    private func collectionDeletionTitle(_ request: CollectionDeletionRequest) -> String {
+        let ids = request.collectionIDs
+        return ids.count == 1 ? "Delete “\(store.collectionTitle(for: ids[0]))”?" : "Delete \(ids.count) Collections?"
+    }
+
+    /// What goes with the collections: the ones inside them, and their bookmarks, which move to
+    /// the Trash.
+    private func collectionDeletionMessage(_ ids: [RaindropCollection.ID]) -> String {
+        let deleted = Set(ids)
+        let nested = Set(ids.flatMap(store.descendants(of:))).subtracting(deleted)
+        let bookmarks = deleted.union(nested).reduce(0) { $0 + store.count(for: .collection($1)) }
+        let one = ids.count == 1
         var parts: [String] = []
         if !nested.isEmpty {
-            parts.append(nested.count == 1 ? "The collection inside it is deleted too." : "The \(nested.count) collections inside it are deleted too.")
+            let inside = one ? "inside it" : "inside them"
+            parts.append(nested.count == 1 ? "The collection \(inside) is deleted too." : "The \(nested.count) collections \(inside) are deleted too.")
         }
         if bookmarks > 0 {
-            parts.append(bookmarks == 1 ? "Its bookmark moves to the Trash." : "Its \(bookmarks) bookmarks move to the Trash.")
+            let owner = one ? "Its" : "Their"
+            parts.append(bookmarks == 1 ? "\(owner) bookmark moves to the Trash." : "\(owner) \(bookmarks) bookmarks move to the Trash.")
         }
-        return parts.isEmpty ? "The collection is empty." : parts.joined(separator: " ")
+        if parts.isEmpty { return one ? "The collection is empty." : "The collections are empty." }
+        return parts.joined(separator: " ")
     }
 
     private func isPresented<Request>(_ keyPath: ReferenceWritableKeyPath<ActionPrompts, Request?>) -> Binding<Bool> {

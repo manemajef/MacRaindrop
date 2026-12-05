@@ -45,6 +45,10 @@ struct CollectionTile: View {
             .pillTint(isSelected || isDropTarget ? .accentColor :  nil)
             .controlSize(.large)
             .padding(.vertical, 2)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(Text("^[\(itemCount) item](inflect: true)"))
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        
 //            .overlay {
 //                if isDropTarget || isSelected {
 //                   Capsule()
