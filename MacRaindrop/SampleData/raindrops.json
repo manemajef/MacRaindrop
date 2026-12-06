@@ -382,7 +382,7 @@
           "_id": "6adf0aa82e8334dc7d82b7fd"
         }
       ],
-      "important": false,
+      "important": true,
       "removed": false,
       "created": "2026-10-26T08:09:06.413Z",
       "collection": { "$ref": "collections", "$id": 80000004, "oid": 80000004 },
