@@ -9,9 +9,11 @@ struct RaindropCard: View {
     private enum Style {
         static let cornerRadius: CGFloat = 12
     }
+    
+    private var USE_TOP_FAVORITE = false
 
     @Environment(\.colorScheme) private var colorScheme
-
+    
     let raindrop: Raindrop
     let isSelected: Bool
     /// A write to this raindrop is waiting for the server.
@@ -32,9 +34,9 @@ struct RaindropCard: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .top){
                         Text(raindrop.title)
-                            .font(.body.weight(.semibold))
+                            .font(.callout.weight(.semibold))
                             .lineLimit(raindrop.excerpt.isEmpty ? 3 : 2)
-                        if raindrop.important {
+                        if raindrop.important && !USE_TOP_FAVORITE {
                             Spacer(minLength: 0)
                             Image(systemName: "heart.fill")
                                 .foregroundStyle(.pink)
@@ -43,15 +45,24 @@ struct RaindropCard: View {
                         }
                         
                     }
-                    .layoutPriority(1)
-
-
-                    if !raindrop.excerpt.isEmpty {
-                        Text(raindrop.excerpt)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(3)
+                    .layoutPriority(2)
+                    
+                    VStack(alignment: .leading) {
+                        if !raindrop.note.isEmpty {
+                            Text(raindrop.note)
+                                .font(.caption)
+                                .lineLimit(2)
+                                .layoutPriority(2)
+                        }
+                        
+                        if !raindrop.excerpt.isEmpty {
+                            Text(raindrop.excerpt)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(3)
+                        }
                     }
+                    .layoutPriority(1)
 
                     if !raindrop.tags.isEmpty {
                         OverflowScrollRow {
@@ -60,7 +71,7 @@ struct RaindropCard: View {
                                 .pillStyle(.frosted)
                         }
                         .padding(.top, 3)
-                        .layoutPriority(2)
+                        .layoutPriority(3)
                     }
                 }
                 .frame(height: bodyHeight, alignment: .topLeading)
@@ -73,6 +84,21 @@ struct RaindropCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .dynamicBackground(from: raindrop.coverURL)
         .clipShape(.rect(cornerRadius: Style.cornerRadius))
+        .overlay(alignment: .topTrailing) {
+            if (raindrop.important && USE_TOP_FAVORITE)  {
+                Label("Favorite", systemImage: "heart.fill")
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.red)
+                    .font(.caption)
+//                    .font(.caption.weight(.semibold))
+                    .padding(5)
+                    .glassEffect( in: .circle)
+                
+                    .padding(6) // Inset from the card edges
+                    .allowsHitTesting(false) // Let clicks reach the card
+            
+            }
+        }
         .overlay {
             if isSelected {
                 RoundedRectangle(cornerRadius: Style.cornerRadius)
@@ -81,7 +107,9 @@ struct RaindropCard: View {
                 RoundedRectangle(cornerRadius: Style.cornerRadius)
                     .strokeBorder(.primary.opacity(colorScheme == .light ? 0.08 : 0.10), lineWidth: 0.5)
             }
+            
         }
+        
         .background {
             // Cast the shadow from a plain shape rather than the clipped card subtree to avoid
             // offscreen rasterization during fast scrolling.
@@ -132,6 +160,7 @@ private struct CardFooter: View {
                 
 //                Pill { CollectionLabel(title: collectionTitle, raindrop: raindrop) }
 //                    .controlSize(.small)
+//                    .pillStyle(.frosted)
 //                    .layoutPriority(1)
                 HStack(spacing: 3){
                     Image(systemName: "folder")
