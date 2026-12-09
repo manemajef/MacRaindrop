@@ -5,10 +5,28 @@ import ImageIO
 import Synchronization
 import UniformTypeIdentifiers
 
-/// A decoded cover thumbnail paired with its extracted background tint.
+/// A decoded cover thumbnail paired with its precomputed default tint and raw color samples.
 nonisolated struct LoadedCover: @unchecked Sendable {
     let image: CGImage
+    /// Resolved once off the main thread for `CardAppearance.active.tint`.
     let tint: CoverTint?
+    /// Raw color samples kept so live previews/experiments can re-tune tint without reloading.
+    let colorSample: CoverColorSample?
+
+    init(image: CGImage, colorSample: CoverColorSample?) {
+        self.image = image
+        self.colorSample = colorSample
+        self.tint = colorSample.map { CoverTint.resolve(from: $0, style: CardAppearance.active.tint) }
+    }
+
+    /// Returns the precomputed tint for the active style (zero main-thread math during scrolling),
+    /// or resolves on the fly when overridden in previews/experiments.
+    func tint(using style: CardAppearance.Tint) -> CoverTint? {
+        if style == CardAppearance.active.tint {
+            return tint
+        }
+        return colorSample.map { CoverTint.resolve(from: $0, style: style) }
+    }
 }
 
 /// Loads cover images as small, already-decoded thumbnails, and keeps them.
@@ -150,6 +168,15 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
         }
     }
 
+    #if DEBUG
+    /// Seeds an in-memory cover for SwiftUI previews so cards render offline on the first frame
+    /// using the exact real color-extraction and rendering path.
+    func seedPreviewImage(_ image: CGImage, for url: URL) {
+        guard cachedCover(for: url) == nil else { return }
+        remember(image, for: url)
+    }
+    #endif
+
     // MARK: Loading
 
     private func load(_ url: URL) async -> CachedCover? {
@@ -187,7 +214,7 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
 
     @discardableResult
     private func remember(_ image: CGImage, for url: URL) -> CachedCover {
-        let cached = CachedCover(LoadedCover(image: image, tint: CoverTint.extract(from: image)))
+        let cached = CachedCover(LoadedCover(image: image, colorSample: CoverColorSample.extract(from: image)))
         memory.setObject(cached, forKey: url as NSURL, cost: image.bytesPerRow * image.height)
         return cached
     }
@@ -234,17 +261,86 @@ nonisolated final class ImagePipeline: @unchecked Sendable {
     }
 }
 
-/// A card background tint extracted from a cover image, paired with whether dark ink reads best on it.
-nonisolated struct CoverTint: Sendable, Equatable {
-    let red: Double
-    let green: Double
-    let blue: Double
-    /// True when dark ink (`ColorScheme.light`) has better contrast over this tint.
-    let isLight: Bool
+/// Raw sRGB color statistics sampled once when a cover is decoded, before any tint tuning.
+///
+/// Separating extraction from styling keeps scrolling fast (pixel work runs once off the main
+/// thread) while letting tint parameters be adjusted live in previews without reloading covers.
+nonisolated struct CoverColorSample: Sendable, Equatable {
+    nonisolated struct RGB: Sendable, Equatable {
+        let red: Double
+        let green: Double
+        let blue: Double
 
-    /// Averages the image in sRGB and shifts its lightness slightly (darker for light covers,
-    /// lighter for dark covers) to create a clean seam with the cover and preserve text contrast.
-    static func extract(from image: CGImage) -> CoverTint? {
+        /// WCAG relative luminance in sRGB (`0` = black, `1` = white).
+        var relativeLuminance: Double {
+            func linear(_ c: Double) -> Double {
+                c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        }
+
+        func mixed(toward other: RGB, by t: Double) -> RGB {
+            let clamped = min(max(t, 0), 1)
+            return RGB(
+                red: red + (other.red - red) * clamped,
+                green: green + (other.green - green) * clamped,
+                blue: blue + (other.blue - blue) * clamped
+            )
+        }
+
+        /// Positive shifts toward white; negative shifts toward black.
+        func shifted(by amount: Double) -> RGB {
+            if amount > 0 {
+                return mixed(toward: RGB(red: 1, green: 1, blue: 1), by: amount)
+            } else if amount < 0 {
+                return mixed(toward: RGB(red: 0, green: 0, blue: 0), by: -amount)
+            } else {
+                return self
+            }
+        }
+
+        /// Scales saturation around Rec.709 luma (`1.0` = unchanged).
+        func saturated(by factor: Double) -> RGB {
+            guard factor != 1 else { return self }
+            let luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+            return RGB(
+                red: min(max(luma + (red - luma) * factor, 0), 1),
+                green: min(max(luma + (green - luma) * factor, 0), 1),
+                blue: min(max(luma + (blue - luma) * factor, 0), 1)
+            )
+        }
+    }
+
+    /// Average color across the entire cover image.
+    let average: RGB
+    /// Average color across the visible bottom strip of a 5:3 card cover.
+    let bottomEdge: RGB
+
+    /// Samples both the full image and the bottom edge strip of its centered 5:3 crop.
+    static func extract(from image: CGImage) -> CoverColorSample? {
+        guard let average = averageRGB(of: image) else { return nil }
+        let bottomEdge = bottomStripImage(from: image).flatMap(averageRGB(of:)) ?? average
+        return CoverColorSample(average: average, bottomEdge: bottomEdge)
+    }
+
+    /// Crops the bottom 25% of the region visible when `image` is center-filled into a 5:3 cover.
+    private static func bottomStripImage(from image: CGImage) -> CGImage? {
+        let width = CGFloat(image.width)
+        let height = CGFloat(image.height)
+        guard width > 0, height > 0 else { return nil }
+
+        let cardAspect: CGFloat = 5.0 / 3.0
+        let visibleHeight = min(height, width / cardAspect)
+        let visibleBottom = (height + visibleHeight) / 2
+        let stripHeight = max(1, (visibleHeight * 0.25).rounded())
+        let stripTop = max(0, (visibleBottom - stripHeight).rounded())
+        let clampedHeight = min(stripHeight, height - stripTop)
+        guard clampedHeight >= 1 else { return nil }
+
+        return image.cropping(to: CGRect(x: 0, y: stripTop, width: width, height: clampedHeight))
+    }
+
+    private static func averageRGB(of image: CGImage) -> RGB? {
         var pixel: [UInt8] = [0, 0, 0, 0]
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
@@ -263,45 +359,59 @@ nonisolated struct CoverTint: Sendable, Equatable {
 
         let alpha = Double(pixel[3]) / 255
         guard alpha > 0.2 else { return nil }
-        let r = min(Double(pixel[0]) / 255 / alpha, 1)
-        let g = min(Double(pixel[1]) / 255 / alpha, 1)
-        let b = min(Double(pixel[2]) / 255 / alpha, 1)
-
-        return adjusted(r: r, g: g, b: b)
-    }
-
-    private static func adjusted(r: Double, g: Double, b: Double) -> CoverTint {
-        let luminance = relativeLuminance(r: r, g: g, b: b)
-        let isLight = luminance > 0.26
-
-        let (target, amount): (Double, Double)
-        if isLight {
-            // Slightly darker than a light cover, so white/bright covers keep a visible edge.
-            (target, amount) = (0, 0.06)
-        } else if luminance < 0.18 {
-            // Slightly lighter than a dark cover (e.g. black -> charcoal, dark green -> medium green).
-            (target, amount) = (1, luminance < 0.10 ? 0.11 : 0.08)
-        } else {
-            // Mid-dark covers: nudge slightly darker so white text keeps high contrast.
-            (target, amount) = (0, 0.10)
-        }
-
-        return CoverTint(
-            red: mix(r, target, amount),
-            green: mix(g, target, amount),
-            blue: mix(b, target, amount),
-            isLight: isLight
+        return RGB(
+            red: min(Double(pixel[0]) / 255 / alpha, 1),
+            green: min(Double(pixel[1]) / 255 / alpha, 1),
+            blue: min(Double(pixel[2]) / 255 / alpha, 1)
         )
     }
+}
 
-    private static func relativeLuminance(r: Double, g: Double, b: Double) -> Double {
-        func linear(_ c: Double) -> Double {
-            c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+/// A resolved card background tint paired with whether dark ink reads best on it.
+nonisolated struct CoverTint: Sendable, Equatable {
+    let red: Double
+    let green: Double
+    let blue: Double
+    /// True when dark ink (`ColorScheme.light`) has better contrast over this tint.
+    let isLight: Bool
+
+    /// Convenience for one-shot extraction + styling from an image.
+    static func extract(
+        from image: CGImage,
+        style: CardAppearance.Tint = CardAppearance.active.tint
+    ) -> CoverTint? {
+        CoverColorSample.extract(from: image).map { resolve(from: $0, style: style) }
     }
 
-    private static func mix(_ a: Double, _ b: Double, _ t: Double) -> Double {
-        a + (b - a) * t
+    /// Derives a tuned background tint from raw cover color samples using `style`.
+    static func resolve(
+        from sample: CoverColorSample,
+        style: CardAppearance.Tint = CardAppearance.active.tint
+    ) -> CoverTint {
+        let base = sample.average
+            .mixed(toward: sample.bottomEdge, by: style.bottomSampleWeight)
+            .saturated(by: style.saturationBoost)
+
+        let luminance = base.relativeLuminance
+        let isLight = luminance > style.lightThreshold
+
+        let adjustment: Double
+        if isLight {
+            adjustment = style.lightAdjustment
+        } else if luminance < style.veryDarkThreshold {
+            adjustment = style.veryDarkAdjustment
+        } else if luminance < style.darkLightenThreshold {
+            adjustment = style.darkAdjustment
+        } else {
+            adjustment = style.midDarkAdjustment
+        }
+
+        let tuned = base.shifted(by: adjustment)
+        return CoverTint(
+            red: tuned.red,
+            green: tuned.green,
+            blue: tuned.blue,
+            isLight: isLight
+        )
     }
 }

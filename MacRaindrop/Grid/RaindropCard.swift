@@ -26,61 +26,12 @@ struct RaindropCard: View {
     @ScaledMetric private var bodyHeight: CGFloat = 76
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            CoverImage(url: raindrop.coverURL, kind: raindrop.type)
-                .aspectHeight(5.0 / 3.0, maxHeight: 130)
-
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .top){
-                        Text(raindrop.title)
-                            .font(.callout.weight(.semibold))
-                            .lineLimit(raindrop.excerpt.isEmpty ? 3 : 2)
-                        if raindrop.important && !USE_TOP_FAVORITE {
-                            Spacer(minLength: 0)
-                            Image(systemName: "heart.fill")
-                                .foregroundStyle(.pink)
-                                .imageScale(.small)
-                                .accessibilityLabel("Favorite")
-                        }
-                        
-                    }
-                    .layoutPriority(2)
-                    
-                    VStack(alignment: .leading) {
-                        if !raindrop.note.isEmpty {
-                            Text(raindrop.note)
-                                .font(.caption)
-                                .lineLimit(2)
-                                .layoutPriority(2)
-                        }
-                        
-                        if !raindrop.excerpt.isEmpty {
-                            Text(raindrop.excerpt)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(3)
-                        }
-                    }
-                    .layoutPriority(1)
-
-                    if !raindrop.tags.isEmpty {
-                        OverflowScrollRow {
-                            TagList(tags: raindrop.tags, spacing: 4, tint: nil)
-                                .controlSize(.small)
-                                .pillStyle(.frosted)
-                        }
-                        .padding(.top, 3)
-                        .layoutPriority(3)
-                    }
-                }
-                .frame(height: bodyHeight, alignment: .topLeading)
-
-                CardFooter(raindrop: raindrop, collectionTitle: collectionTitle)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-        }
+        CardContent(
+            raindrop: raindrop,
+            collectionTitle: collectionTitle,
+            bodyHeight: bodyHeight,
+            useTopFavorite: USE_TOP_FAVORITE
+        )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .dynamicBackground(from: raindrop.coverURL)
         .clipShape(.rect(cornerRadius: Style.cornerRadius))
@@ -134,6 +85,97 @@ struct RaindropCard: View {
 }
 
 // MARK: - Subviews
+
+/// The cover and text body inside `dynamicBackground(from:)`, where `resolvedCardTint` and
+/// `cardAppearance` are both available on the same frame.
+private struct CardContent: View {
+    @Environment(\.cardAppearance) private var appearance
+    @Environment(\.resolvedCardTint) private var tint
+
+    let raindrop: Raindrop
+    let collectionTitle: String?
+    let bodyHeight: CGFloat
+    let useTopFavorite: Bool
+
+    /// Fade settings active only when enabled and a cover tint has actually loaded.
+    private var activeFade: CardAppearance.Fade? {
+        guard appearance.fade.isEnabled, tint != nil else { return nil }
+        return appearance.fade
+    }
+
+    /// Extra cover height that tucks behind the top of the text block without moving the text
+    /// or changing the total card height.
+    private var coverOverlap: CGFloat {
+        activeFade?.coverOverlap ?? 0
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: -coverOverlap) {
+            CoverImage(url: raindrop.coverURL, kind: raindrop.type)
+                .aspectHeight(5.0 / 3.0, maxHeight: 130, extraHeight: coverOverlap)
+                .overlay {
+                    if let tint, let fade = activeFade {
+                        LinearGradient(
+                            stops: fade.gradientStops(for: tint.color),
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .allowsHitTesting(false)
+                    }
+                }
+
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .top) {
+                        Text(raindrop.title)
+                            .font(.callout.weight(.semibold))
+                            .lineLimit(raindrop.excerpt.isEmpty ? 3 : 2)
+                        if raindrop.important && !useTopFavorite {
+                            Spacer(minLength: 0)
+                            Image(systemName: "heart.fill")
+                                .foregroundStyle(.pink)
+                                .imageScale(.small)
+                                .accessibilityLabel("Favorite")
+                        }
+                    }
+                    .layoutPriority(2)
+
+                    VStack(alignment: .leading) {
+                        if !raindrop.note.isEmpty {
+                            Text(raindrop.note)
+                                .font(.caption)
+                                .lineLimit(2)
+                                .layoutPriority(2)
+                        }
+
+                        if !raindrop.excerpt.isEmpty {
+                            Text(raindrop.excerpt)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(3)
+                        }
+                    }
+                    .layoutPriority(1)
+
+                    if !raindrop.tags.isEmpty {
+                        OverflowScrollRow {
+                            TagList(tags: raindrop.tags, spacing: 4, tint: nil)
+                                .controlSize(.small)
+                                .pillStyle(.frosted)
+                        }
+                        .padding(.top, 3)
+                        .layoutPriority(3)
+                    }
+                }
+                .frame(height: bodyHeight, alignment: .topLeading)
+
+                CardFooter(raindrop: raindrop, collectionTitle: collectionTitle)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+        }
+    }
+}
 
 /// The kind and domain at the leading end; broken, favorite, and the collection (or the date
 /// where every card is in the same collection) at the trailing end.

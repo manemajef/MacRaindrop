@@ -4,10 +4,11 @@ import SwiftUI
 
 extension View {
     /// Takes the full width offered and a height of `width / aspectRatio` (capped at `maxHeight`
-    /// if set), clipping overflow. Unlike `.aspectRatio(contentMode: .fit)`, a tall height
-    /// proposal (such as a grid stretching a card to its row's height) never narrows the view.
-    func aspectHeight(_ aspectRatio: CGFloat, maxHeight: CGFloat? = nil) -> some View {
-        AspectHeightLayout(aspectRatio: aspectRatio, maxHeight: maxHeight) {
+    /// if set), plus `extraHeight`, clipping overflow. Unlike `.aspectRatio(contentMode: .fit)`,
+    /// a tall height proposal (such as a grid stretching a card to its row's height) never narrows
+    /// the view.
+    func aspectHeight(_ aspectRatio: CGFloat, maxHeight: CGFloat? = nil, extraHeight: CGFloat = 0) -> some View {
+        AspectHeightLayout(aspectRatio: aspectRatio, maxHeight: maxHeight, extraHeight: extraHeight) {
             Color.clear
                 .overlay { self }
                 .clipped()
@@ -18,12 +19,13 @@ extension View {
 private struct AspectHeightLayout: Layout {
     let aspectRatio: CGFloat
     let maxHeight: CGFloat?
+    let extraHeight: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 200
         let natural = (width / aspectRatio).rounded()
-        let height = maxHeight.map { min(natural, $0) } ?? natural
-        return CGSize(width: width, height: height)
+        let base = maxHeight.map { min(natural, $0) } ?? natural
+        return CGSize(width: width, height: base + extraHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
