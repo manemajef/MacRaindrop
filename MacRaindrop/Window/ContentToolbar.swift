@@ -68,6 +68,11 @@ private struct InspectorToolbar: ToolbarContent {
     @Binding var isInspectorPresented: Bool
 
     var body: some ToolbarContent {
+//        ToolbarItem {
+//            Button(action: {}){
+//                Label("Edit", systemImage: "pencil")
+//            }
+//        }
         ToolbarItem {
             Toggle(isOn: $isInspectorPresented) {
                 Label("Inspector", systemImage: "info")

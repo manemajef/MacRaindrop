@@ -11,7 +11,7 @@ struct GridView: View {
         static let rowSpacing: CGFloat = 16
         /// The narrowest a bookmark card gets. Below it, the grid drops a column and cards widen
         /// to fill the row, up to the width at which another column fits.
-        static let minCardWidth: CGFloat = 180
+        static let minCardWidth: CGFloat = 160
         /// The narrowest the grid gets, between the sidebar and the inspector: about a third of a
         /// 14-inch MacBook Pro's 1512-point screen, room for two cards.
         static let minWidth: CGFloat = 440
