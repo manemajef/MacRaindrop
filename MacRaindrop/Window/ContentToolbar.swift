@@ -64,7 +64,7 @@ private struct ViewModeToolbar: ToolbarContent {
                     Label(mode.label, systemImage: mode.systemImage).tag(mode)
                 }
             }
-            .pickerStyle(.tabs)
+            .pickerStyle(.segmented)
             .help("Switch between grid and list with live preview")
         }
     }
@@ -81,7 +81,7 @@ private struct ActionsToolbar: ToolbarContent {
             Button("Filter", systemImage: "line.horizontal.3.decrease", action: {})
         }
         ToolbarItem {
-            if canEditBookmark {
+            if canEditBookmark && false  {
                 Button("Edit Bookmark", systemImage: "pencil", action: editBookmark)
                     .help("Edit Bookmark…")
             }
