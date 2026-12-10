@@ -62,13 +62,13 @@ private struct ViewModeToolbar: ToolbarContent {
     @Binding var mode: ViewMode
 
     var body: some ToolbarContent {
-        ToolbarItem {
+        ToolbarItem() {
             Picker("View", selection: $mode) {
                 ForEach(ViewMode.allCases) { mode in
                     Label(mode.label, systemImage: mode.systemImage).tag(mode)
                 }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.tabs)
             .help("Switch between grid and list with live preview")
         }
     }
@@ -85,18 +85,17 @@ private struct ActionsToolbar: ToolbarContent {
     
     
     var body: some ToolbarContent {
-//        ToolbarItem {
-//            Button("", systemImage: "line.horizontal.3.decrease", action: {})
-//        }
+        ToolbarItem {
+            Button("", systemImage: "line.horizontal.3.decrease", action: {})
+        }
 //        ToolbarSpacer()
         ToolbarItem {
-            
-            Button("Edit Raindrop", systemImage: "pencil", action: editBookmark)
-                .help("edit raindrop..")
-                .disabled(!canEditBookmark)
+            if canEditBookmark {
+                Button("Edit Raindrop", systemImage: "pencil", action: editBookmark)
+                    .help("edit raindrop..")
+                    .disabled(!canEditBookmark)
+            }
         }
-        
-       
         
         ToolbarItem {
             Button("Add raindrop", systemImage: "plus", action: addBookmark)
@@ -111,6 +110,7 @@ private struct InfoTollbar: ToolbarContent {
     @Binding var sort: RaindropSort
     @Binding var isInspectorPresented: Bool
     var body: some ToolbarContent {
+        
         ToolbarItemGroup {
             Toggle(isOn: $isInspectorPresented) {
                 Label("Toggle Inspector", systemImage: "info")
