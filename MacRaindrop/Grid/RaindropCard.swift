@@ -140,20 +140,40 @@ private struct CardContent: View {
                         VStack(alignment: .leading) {
                             if !raindrop.note.isEmpty {
                                 Text(raindrop.note)
-                                    .font(sizing == .natural ? .subheadline :  .caption )
+                                    .font(sizing == .natural ? .callout :  .caption )
                                     .lineLimit(sizing == .natural ? 3 : 2)
                                     .layoutPriority(2)
                             }
 
                             if !raindrop.excerpt.isEmpty {
                                 Text(raindrop.excerpt)
-                                    .font(sizing == .natural ? .subheadline : .caption)
+                                    .font(sizing == .natural ? .callout : .caption)
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(sizing == .natural ? 4 : 3)
+                                    .lineLimit(sizing == .natural ? raindrop.note.isEmpty ? 3 : 2  : 3)
                             }
                         }
                         .layoutPriority(1)
                     }
+                    
+                    if sizing == .natural && collectionTitle != nil {
+                        
+                        Text(raindrop.created, format: .relativeNamed)
+                            .font(.callout).foregroundStyle(.secondary)
+                            .padding(.top,2)
+                    }
+                    /// experiment: try collection label at top.
+//                    if let collectionTitle {
+//                        if sizing == .natural {
+//                            CollectionLabel(
+//                                title: collectionTitle,
+//                                raindrop: raindrop,
+//                                onClick: navigate.map { nav in { nav(SidebarItem(home: raindrop)) } }
+//                            )
+//                            .font(.callout)
+//                            .foregroundStyle(.secondary)
+//                            
+//                        }
+//                    }
 
                     if !raindrop.tags.isEmpty {
                         OverflowScrollRow {
@@ -167,8 +187,10 @@ private struct CardContent: View {
                             .pillStyle(.frosted)
                         }
                         .padding(.top,  sizing == .natural ? 5 : 3)
+                        .padding(.bottom, sizing == .natural ? 5 : 0)
                         .layoutPriority(3)
                     }
+
                 }
                 .frame(
                     maxWidth: .infinity,
@@ -177,8 +199,7 @@ private struct CardContent: View {
                     alignment: .topLeading
                 )
 
-                CardFooter(raindrop: raindrop, collectionTitle: collectionTitle)
-                    .padding(.top, sizing == .natural ? 5 : 0)
+                CardFooter(raindrop: raindrop, collectionTitle: collectionTitle, isNaturalSizing: sizing == .natural)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, showsCover ? 8 : 10)
@@ -192,11 +213,22 @@ private struct CardFooter: View {
     @Environment(\.navigate) private var navigate
     let raindrop: Raindrop
     var collectionTitle: String?
+    var isNaturalSizing: Bool = true
+    
+
+    
 
     var body: some View {
         HStack(spacing: 5) {
             SiteLabel(raindrop, iconSize: 12)
+            /// experiment: try date label here 
+//            if collectionTitle != nil {
+//                Text(".")
+//                Text(raindrop.created, format: .relativeNamed)
+//            }
+            
             Spacer(minLength: 4)
+
 
             if raindrop.broken {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -204,6 +236,7 @@ private struct CardFooter: View {
                     .accessibilityLabel("Broken link")
             }
             if let collectionTitle {
+                
                 CollectionLabel(
                     title: collectionTitle,
                     raindrop: raindrop,
@@ -214,7 +247,7 @@ private struct CardFooter: View {
                 Text(raindrop.created, format: .shortDay)
             }
         }
-        .font(.caption)
+        .font(isNaturalSizing ? .callout : .caption)
         .foregroundStyle(.secondary)
     }
 }
