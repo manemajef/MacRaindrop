@@ -2,10 +2,56 @@ import SwiftUI
 
 /// A card in the style of Raindrop's iOS grid: cover, title, excerpt, tags, then source and date.
 ///
-/// Every card of a given width is the same height: the cover keeps a fixed aspect ratio, and the
-/// title, excerpt, and tag row share a fixed `bodyHeight` using standard `VStack` layout
-/// priorities (tags first, then title, then whatever lines remain for the excerpt).
+/// In `.uniform` sizing, every card of a given width is the same height: the cover keeps a fixed
+/// aspect ratio, and the title, excerpt, and tag row share a fixed `bodyHeight`. In `.natural`
+/// sizing (for masonry), covers keep their natural aspect ratio (and coverless cards omit the
+/// cover slot) while the text body sizes to its content.
 struct RaindropCard: View {
+    enum Sizing {
+        /// Uniform height per row: fixed 5:3 cover and fixed body height.
+        case uniform
+        /// Natural height for masonry: cover uses its image aspect ratio and text sizes to fit.
+        case natural
+    }
+
+    /// Bounds on cover proportions in masonry (`.natural`) mode so covers can grow taller than
+    /// 5:3 without turning into full phone-aspect-ratio towers.
+    enum NaturalCover {
+        static let minAspectRatio: CGFloat = 0.85
+        static let maxAspectRatio: CGFloat = 2.2
+        static let maxHeight: CGFloat = 220
+    }
+
+    /// Fast height estimate for balancing masonry columns before cards are materialized.
+    static func estimatedNaturalHeight(for raindrop: Raindrop, cardWidth: CGFloat) -> CGFloat {
+        var height: CGFloat = 46
+        if let url = raindrop.coverURL {
+            let aspectRatio: CGFloat
+            if let image = ImagePipeline.shared.cachedImage(for: url), image.width > 0, image.height > 0 {
+                let natural = CGFloat(image.width) / CGFloat(image.height)
+                aspectRatio = min(max(natural, NaturalCover.minAspectRatio), NaturalCover.maxAspectRatio)
+            } else {
+                aspectRatio = 5.0 / 3.0
+            }
+            height += min((cardWidth / aspectRatio).rounded(), NaturalCover.maxHeight)
+        }
+        let charsPerLine = max(16, Int(cardWidth / 7.5))
+        let titleLines = min(3, max(1, (raindrop.title.count + charsPerLine - 1) / charsPerLine))
+        height += CGFloat(titleLines) * 18
+        if !raindrop.note.isEmpty {
+            let noteLines = min(3, max(1, (raindrop.note.count + charsPerLine - 1) / charsPerLine))
+            height += 5 + CGFloat(noteLines) * 15
+        }
+        if !raindrop.excerpt.isEmpty {
+            let excerptLines = min(4, max(1, (raindrop.excerpt.count + charsPerLine - 1) / charsPerLine))
+            height += 5 + CGFloat(excerptLines) * 15
+        }
+        if !raindrop.tags.isEmpty {
+            height += 26
+        }
+        return height
+    }
+
     private enum Style {
         static let cornerRadius: CGFloat = 12
     }
@@ -20,6 +66,7 @@ struct RaindropCard: View {
     var isPending = false
     /// The collection the raindrop is in. Nil where every card is in the same collection.
     var collectionTitle: String?
+    var sizing: Sizing = .uniform
 
     /// Shared height for title, excerpt, and tags. At 76pt, a tagged card fits either 2 title + 1
     /// excerpt line or 1 title + 2 excerpt lines; an untagged card fits 2 + 2 (or 1 + 3).
@@ -30,9 +77,10 @@ struct RaindropCard: View {
             raindrop: raindrop,
             collectionTitle: collectionTitle,
             bodyHeight: bodyHeight,
-            useTopFavorite: USE_TOP_FAVORITE
+            useTopFavorite: USE_TOP_FAVORITE,
+            sizing: sizing
         )
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: sizing == .uniform ? .infinity : nil, alignment: .top)
         .dynamicBackground(from: raindrop.coverURL)
         .clipShape(.rect(cornerRadius: Style.cornerRadius))
         .overlay(alignment: .topTrailing) {
@@ -91,15 +139,36 @@ struct RaindropCard: View {
 private struct CardContent: View {
     @Environment(\.cardAppearance) private var appearance
     @Environment(\.resolvedCardTint) private var tint
+    @Environment(\.preloadedCover) private var preloadedCover
 
     let raindrop: Raindrop
     let collectionTitle: String?
     let bodyHeight: CGFloat
     let useTopFavorite: Bool
+    let sizing: RaindropCard.Sizing
+
+    private var showsCover: Bool {
+        sizing == .uniform || raindrop.coverURL != nil
+    }
+
+    private var coverAspectRatio: CGFloat {
+        guard sizing == .natural,
+              let image = preloadedCover?.image,
+              image.width > 0, image.height > 0
+        else {
+            return 5.0 / 3.0
+        }
+        let natural = CGFloat(image.width) / CGFloat(image.height)
+        return min(max(natural, RaindropCard.NaturalCover.minAspectRatio), RaindropCard.NaturalCover.maxAspectRatio)
+    }
+
+    private var coverMaxHeight: CGFloat {
+        sizing == .natural ? RaindropCard.NaturalCover.maxHeight : 130
+    }
 
     /// Fade settings active only when enabled and a cover tint has actually loaded.
     private var activeFade: CardAppearance.Fade? {
-        guard appearance.fade.isEnabled, tint != nil else { return nil }
+        guard showsCover, appearance.fade.isEnabled, tint != nil else { return nil }
         return appearance.fade
     }
 
@@ -111,25 +180,27 @@ private struct CardContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: -coverOverlap) {
-            CoverImage(url: raindrop.coverURL, kind: raindrop.type)
-                .aspectHeight(5.0 / 3.0, maxHeight: 130, extraHeight: coverOverlap)
-                .overlay {
-                    if let tint, let fade = activeFade {
-                        LinearGradient(
-                            stops: fade.gradientStops(for: tint.color),
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .allowsHitTesting(false)
+            if showsCover {
+                CoverImage(url: raindrop.coverURL, kind: raindrop.type)
+                    .aspectHeight(coverAspectRatio, maxHeight: coverMaxHeight, extraHeight: coverOverlap)
+                    .overlay {
+                        if let tint, let fade = activeFade {
+                            LinearGradient(
+                                stops: fade.gradientStops(for: tint.color),
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .allowsHitTesting(false)
+                        }
                     }
-                }
+            }
 
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .top) {
                         Text(raindrop.title)
                             .font(.callout.weight(.semibold))
-                            .lineLimit(raindrop.excerpt.isEmpty ? 3 : 2)
+                            .lineLimit(sizing == .natural ? 3 : (raindrop.excerpt.isEmpty ? 3 : 2))
                         if raindrop.important && !useTopFavorite {
                             Spacer(minLength: 0)
                             Image(systemName: "heart.fill")
@@ -140,22 +211,24 @@ private struct CardContent: View {
                     }
                     .layoutPriority(2)
 
-                    VStack(alignment: .leading) {
-                        if !raindrop.note.isEmpty {
-                            Text(raindrop.note)
-                                .font(.caption)
-                                .lineLimit(2)
-                                .layoutPriority(2)
-                        }
+                    if !raindrop.note.isEmpty || !raindrop.excerpt.isEmpty {
+                        VStack(alignment: .leading) {
+                            if !raindrop.note.isEmpty {
+                                Text(raindrop.note)
+                                    .font(.caption)
+                                    .lineLimit(sizing == .natural ? 3 : 2)
+                                    .layoutPriority(2)
+                            }
 
-                        if !raindrop.excerpt.isEmpty {
-                            Text(raindrop.excerpt)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(3)
+                            if !raindrop.excerpt.isEmpty {
+                                Text(raindrop.excerpt)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(sizing == .natural ? 4 : 3)
+                            }
                         }
+                        .layoutPriority(1)
                     }
-                    .layoutPriority(1)
 
                     if !raindrop.tags.isEmpty {
                         OverflowScrollRow {
@@ -167,12 +240,17 @@ private struct CardContent: View {
                         .layoutPriority(3)
                     }
                 }
-                .frame(height: bodyHeight, alignment: .topLeading)
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: sizing == .uniform ? bodyHeight : nil,
+                    maxHeight: sizing == .uniform ? bodyHeight : nil,
+                    alignment: .topLeading
+                )
 
                 CardFooter(raindrop: raindrop, collectionTitle: collectionTitle)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.vertical, showsCover ? 8 : 10)
         }
     }
 }

@@ -7,59 +7,78 @@
 
 import SwiftUI
 
-struct MasonryGrid: Layout {
-    var minColumnWidth: CGFloat = 180
+/// A lazy multi-column masonry grid.
+///
+/// SwiftUI's `Layout` protocol is eager and materializes every child at once, which stalls
+/// scrolling and fires cover loads for the entire collection. Instead, this packs items into
+/// `columnCount` independent `LazyVStack` columns using a fast estimated height so only visible
+/// cards are materialized, while columns stay balanced and never shuffle mid-scroll.
+struct MasonryGrid<Item: Identifiable, Content: View>: View {
+    let items: [Item]
+    let columnCount: Int
     var columnSpacing: CGFloat = 16
     var rowSpacing: CGFloat = 16
-    
-    func sizeThatFits(
-        proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-    ) -> CGSize {
-        let proposedWidth = proposal.width ?? minColumnWidth
-        let width = proposedWidth.isFinite ? max(0, proposedWidth) : minColumnWidth
-        let plan = arrange(width: width, subviews: subviews)
-        return CGSize(width: width, height: plan.height)
+    /// Rough height estimate used to pick the shortest column for each item.
+    var estimatedHeight: (Item) -> CGFloat
+    @ViewBuilder var content: (Item) -> Content
+
+    /// Cached index buckets, recomputed only when item IDs or column count change
+    /// (not on selection edits or image loads).
+    @State private var cachedKey: CacheKey?
+    @State private var cachedBuckets: [[Int]] = []
+
+    private struct CacheKey: Equatable {
+        let ids: [Item.ID]
+        let columnCount: Int
     }
-    
-    func placeSubviews(
-        in bounds: CGRect, proposal: ProposedViewSize,
-        subviews: Subviews, cache: inout ()
-    ) {
-        let plan = arrange(width: bounds.width, subviews: subviews)
-        
-        for (subview, origin) in zip(subviews, plan.origins) {
-            subview.place(
-                at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
-                anchor: .topLeading,
-                proposal: plan.cardProposal
-            )
+
+    private var currentKey: CacheKey {
+        CacheKey(ids: items.map(\.id), columnCount: max(1, columnCount))
+    }
+
+    private var buckets: [[Int]] {
+        let key = currentKey
+        if cachedKey == key {
+            return cachedBuckets
         }
+        return distribute(items, into: key.columnCount)
     }
-    
-    private func arrange(width: CGFloat, subviews: Subviews)
-    -> (origins: [CGPoint], height: CGFloat, cardProposal: ProposedViewSize)
-    {
-        let count = max(1, Int((width + columnSpacing) / (minColumnWidth + columnSpacing)))
-        let cardWidth = (width - CGFloat(count - 1) * columnSpacing) / CGFloat(count)
-        let cardProposal = ProposedViewSize(width: cardWidth, height: nil)
-        var nextY = Array(repeating: CGFloat.zero, count: count)
-        
-        let origins = subviews.map { subview in
-            var column = 0
-            // Strict comparison keeps the leading column when heights tie.
-            for candidate in nextY.indices.dropFirst() where nextY[candidate] < nextY[column] {
-                column = candidate
+
+    var body: some View {
+        let buckets = self.buckets
+        HStack(alignment: .top, spacing: columnSpacing) {
+            ForEach(buckets.indices, id: \.self) { columnIndex in
+                LazyVStack(spacing: rowSpacing) {
+                    ForEach(buckets[columnIndex].map { items[$0] }) { item in
+                        content(item)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .scrollTargetLayout()
             }
-            
-            let origin = CGPoint(
-                x: CGFloat(column) * (cardWidth + columnSpacing),
-                y: nextY[column]
-            )
-            nextY[column] += subview.sizeThatFits(cardProposal).height + rowSpacing
-            return origin
         }
-        
-        return (origins, max(0, (nextY.max() ?? 0) - rowSpacing), cardProposal)
+        .onChange(of: currentKey, initial: true) { _, key in
+            cachedKey = key
+            cachedBuckets = distribute(items, into: key.columnCount)
+        }
+    }
+
+    private func distribute(_ items: [Item], into count: Int) -> [[Int]] {
+        let columnCount = max(1, count)
+        var buckets = Array(repeating: [Int](), count: columnCount)
+        var heights = Array(repeating: CGFloat.zero, count: columnCount)
+
+        for (index, item) in items.enumerated() {
+            var shortest = 0
+            // Strict comparison keeps the leading column when heights tie.
+            for candidate in heights.indices.dropFirst() where heights[candidate] < heights[shortest] {
+                shortest = candidate
+            }
+            buckets[shortest].append(index)
+            heights[shortest] += estimatedHeight(item) + rowSpacing
+        }
+
+        return buckets
     }
 }
 

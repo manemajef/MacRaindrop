@@ -7,14 +7,15 @@ struct BookmarksView: View {
     /// The model itself rather than bindings made from it, as for the sidebar.
     @Bindable var navigation: NavigationModel
     let mode: ViewMode
+    let gridLayout: GridLayout
     /// What the location shows, searched and sorted. The window works it out once, since it
     /// also needs it for the subtitle.
     let raindrops: [Raindrop]
 
-    /// The collections the location shows, as collection chips in cards mode.
+    /// The collections the location shows, as collection chips in grid mode.
     /// Hidden while searching, since the search covers bookmarks only.
     private var collections: [RaindropCollection] {
-        guard mode == .cards, navigation.searchText.isEmpty, let location = navigation.location else { return [] }
+        guard mode == .grid, navigation.searchText.isEmpty, let location = navigation.location else { return [] }
         return store.collections(in: location)
     }
 
@@ -49,9 +50,14 @@ struct BookmarksView: View {
             case .list:
                 ListView(raindrops: raindrops, selection: $navigation.selection,
                          showsCollectionLabel: location.showsCollectionLabel)
-            case .cards:
-                GridView(raindrops: raindrops, selection: $navigation.selection, collections: collections,
-                         showsCollectionLabel: location.showsCollectionLabel) { id in
+            case .grid:
+                GridView(
+                    raindrops: raindrops,
+                    selection: $navigation.selection,
+                    collections: collections,
+                    showsCollectionLabel: location.showsCollectionLabel,
+                    layout: gridLayout
+                ) { id in
                     navigation.go(to: .collection(id))
                 }
             }

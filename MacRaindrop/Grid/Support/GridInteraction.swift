@@ -31,14 +31,15 @@ final class GridController {
     @ObservationIgnored var visibleIDs: [Raindrop.ID] = []
     /// Current grid viewport width, used to compute column counts for keyboard navigation and prefetching.
     @ObservationIgnored var viewportWidth: CGFloat = 0
+    /// Minimum card width of the active grid arrangement, kept in sync for column calculations.
+    @ObservationIgnored var minCardWidth: CGFloat = GridView.Style.minCardWidth
     /// Cover URLs currently scheduled for background prefetching.
     @ObservationIgnored private var prefetchedURLs: Set<URL> = []
     /// The AppKit view that takes keyboard focus for the grid.
     @ObservationIgnored let keys = GridKeys()
 
     var columns: Int {
-        let available = max(1, viewportWidth - 2 * GridView.Style.inset)
-        return max(1, Int((available + GridView.Style.columnSpacing) / (GridView.Style.minCardWidth + GridView.Style.columnSpacing)))
+        GridView.Style.columnCount(for: viewportWidth, minCardWidth: minCardWidth)
     }
 
     func scrollTo(_ id: Raindrop.ID, anchor: UnitPoint? = nil, animated: Bool = false) {
@@ -227,12 +228,14 @@ extension View {
         _ controller: GridController,
         raindrops: [Raindrop],
         selection: Binding<Set<Raindrop.ID>>,
+        minCardWidth: CGFloat = GridView.Style.minCardWidth,
         openCollection: @escaping (RaindropCollection.ID) -> Void
     ) -> some View {
         modifier(GridBehaviorModifier(
             controller: controller,
             raindrops: raindrops,
             selection: selection,
+            minCardWidth: minCardWidth,
             openCollection: openCollection
         ))
     }
@@ -295,6 +298,7 @@ private struct GridBehaviorModifier: ViewModifier {
     let controller: GridController
     let raindrops: [Raindrop]
     @Binding var selection: Set<Raindrop.ID>
+    let minCardWidth: CGFloat
     let openCollection: (RaindropCollection.ID) -> Void
 
     private var selected: [Raindrop] {
@@ -302,6 +306,7 @@ private struct GridBehaviorModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        let _ = (controller.minCardWidth = minCardWidth)
         content
             .modifier(GridScrollAnchorModifier(controller: controller))
             .onScrollTargetVisibilityChange(idType: Raindrop.ID.self, threshold: 0.95) {

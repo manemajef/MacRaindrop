@@ -7,9 +7,12 @@ struct ContentView: View {
     @State private var prompts = ActionPrompts()
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     // The key keeps its old name, so the mode chosen before the rename is kept.
-    @AppStorage("collectionMode") private var mode: ViewMode = .cards
+    @AppStorage("collectionMode") private var mode: ViewMode = .grid
+    @AppStorage("gridLayout") private var gridLayout: GridLayout = .cards
     @AppStorage("raindropSort") private var sort: RaindropSort = .newest
     @AppStorage("showInspector") private var showInspector = true
+    /// Driven with animation so the edit button morphs smoothly into and out of the toolbar pill.
+    @State private var showsEditButton = false
 
     /// What the location shows, searched and sorted.
     private var raindrops: [Raindrop] {
@@ -22,6 +25,12 @@ struct ContentView: View {
         navigation.selection.count == 1 ? navigation.selection.first.flatMap(store.raindrop(id:)) : nil
     }
 
+    /// The selected raindrop when it can be edited via the bookmark editor sheet.
+    private var editableRaindrop: Raindrop? {
+        guard let raindrop = selectedRaindrop, store.canModify([raindrop.id]) else { return nil }
+        return raindrop
+    }
+
     var body: some View {
         @Bindable var navigation = navigation
         splitView
@@ -32,12 +41,17 @@ struct ContentView: View {
             .onChange(of: raindrops.map(\.id)) { _, visible in
                 navigation.selection.formIntersection(visible)
             }
+            .onChange(of: editableRaindrop != nil, initial: true) { _, canEdit in
+                withAnimation(.snappy(duration: 0.22)) {
+                    showsEditButton = canEdit
+                }
+            }
             .libraryWindowBehaviors(navigation: navigation, prompts: prompts)
     }
 
     // MARK: Layout
 
-    /// Three columns in list mode, two in cards mode. The inspector belongs to the last column:
+    /// Three columns in list mode, two in grid modes (cards and masonry). The inspector belongs to the last column:
     /// wrapped around the whole split view, toggling it flickered the toolbar and, in list mode,
     /// left the toolbar no longer blending into the page beneath it.
     ///
@@ -63,7 +77,7 @@ struct ContentView: View {
                     .ignoresSafeArea()
                     .toolbar { toolbar }
             }
-        case .cards:
+        case .grid:
             NavigationSplitView(columnVisibility: $columnVisibility) {
                 sidebar
             } detail: {
@@ -77,8 +91,27 @@ struct ContentView: View {
         }
     }
 
+    private var canAddBookmark: Bool {
+        let collectionID = navigation.location?.newRaindropCollection ?? SystemCollectionID.unsorted
+        return store.canAddRaindrops(to: collectionID)
+    }
+
     private var toolbar: some ToolbarContent {
-        ContentToolbar(navigation: navigation, mode: $mode, sort: $sort, isInspectorPresented: $showInspector)
+        ContentToolbar(
+            navigation: navigation,
+            canAddBookmark: canAddBookmark,
+            addBookmark: { prompts.newRaindrop(at: navigation.location) },
+            showsEditButton: showsEditButton,
+            editBookmark: {
+                if let raindrop = editableRaindrop {
+                    prompts.editRaindrop(raindrop)
+                }
+            },
+            mode: $mode,
+            gridLayout: $gridLayout,
+            sort: $sort,
+            isInspectorPresented: $showInspector
+        )
     }
 
     /// Gets the model itself rather than bindings made here: a binding built from closures
@@ -96,7 +129,7 @@ struct ContentView: View {
     }
 
     private var bookmarks: some View {
-        BookmarksView(navigation: navigation, mode: mode, raindrops: raindrops)
+        BookmarksView(navigation: navigation, mode: mode, gridLayout: gridLayout, raindrops: raindrops)
     }
 
     @ViewBuilder
