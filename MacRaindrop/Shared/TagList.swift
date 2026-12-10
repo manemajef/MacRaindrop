@@ -8,11 +8,13 @@ struct TagList: View {
     var spacing: CGFloat = 4
     /// Tint for each pill's fill or glass. Pass `nil` for untinted neutral or clear-glass pills.
     var tint: Color? = .accentColor
+    /// Called with the clicked tag when tags should be interactive.
+    var onTagClick: ((String) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: spacing) {
             ForEach(tags, id: \.self) { tag in
-                Pill(tag)
+                TagLabel(tag: tag, onClick: onTagClick.map { action in { action(tag) } })
             }
         }
         .pillTint(tint)

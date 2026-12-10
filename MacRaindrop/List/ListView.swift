@@ -25,9 +25,12 @@ struct ListView: View {
 
     private var list: some View {
         List(raindrops, selection: $selection) { raindrop in
-            RaindropRow(raindrop: raindrop, isPending: store.pendingIDs.contains(raindrop.id),
-                        collectionTitle: showsCollectionLabel ? store.collectionTitle(for: raindrop.collectionID) : nil)
-                .draggable(containerItemID: raindrop.id)
+            RaindropRow(
+                raindrop: raindrop,
+                isPending: store.pendingIDs.contains(raindrop.id),
+                collectionTitle: showsCollectionLabel ? store.collectionTitle(for: raindrop.collectionID) : nil
+            )
+            .draggable(containerItemID: raindrop.id)
         }
         .contextMenu(forSelectionType: Raindrop.ID.self) { ids in
             RaindropActions(raindrops: ids.compactMap(store.raindrop(id:)))

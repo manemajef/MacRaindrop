@@ -309,15 +309,13 @@ extension View {
         _ controller: GridController,
         raindrops: [Raindrop],
         selection: Binding<Set<Raindrop.ID>>,
-        minCardWidth: CGFloat = GridView.Style.minCardWidth,
-        openCollection: @escaping (RaindropCollection.ID) -> Void
+        minCardWidth: CGFloat = GridView.Style.minCardWidth
     ) -> some View {
         modifier(GridBehaviorModifier(
             controller: controller,
             raindrops: raindrops,
             selection: selection,
-            minCardWidth: minCardWidth,
-            openCollection: openCollection
+            minCardWidth: minCardWidth
         ))
     }
 
@@ -375,12 +373,12 @@ private struct GridBehaviorModifier: ViewModifier {
     @Environment(LibraryStore.self) private var store
     @Environment(ActionPrompts.self) private var prompts
     @Environment(\.openURL) private var openURL
+    @Environment(\.navigate) private var navigate
 
     let controller: GridController
     let raindrops: [Raindrop]
     @Binding var selection: Set<Raindrop.ID>
     let minCardWidth: CGFloat
-    let openCollection: (RaindropCollection.ID) -> Void
 
     private var selected: [Raindrop] {
         raindrops.filter { selection.contains($0.id) }
@@ -446,7 +444,7 @@ private struct GridBehaviorModifier: ViewModifier {
         // Return opens a collection only when it's the one selected: several have no one place to go.
         if !controller.selectedCollections.isEmpty {
             if controller.selectedCollections.count == 1, let id = controller.selectedCollections.first {
-                openCollection(id)
+                navigate?(.collection(id))
             }
             return
         }

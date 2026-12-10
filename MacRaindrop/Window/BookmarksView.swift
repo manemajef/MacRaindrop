@@ -48,8 +48,11 @@ struct BookmarksView: View {
         Group {
             switch mode {
             case .list:
-                ListView(raindrops: raindrops, selection: $navigation.selection,
-                         showsCollectionLabel: location.showsCollectionLabel)
+                ListView(
+                    raindrops: raindrops,
+                    selection: $navigation.selection,
+                    showsCollectionLabel: location.showsCollectionLabel
+                )
             case .grid:
                 GridView(
                     raindrops: raindrops,
@@ -57,9 +60,7 @@ struct BookmarksView: View {
                     collections: collections,
                     showsCollectionLabel: location.showsCollectionLabel,
                     layout: gridLayout
-                ) { id in
-                    navigation.go(to: .collection(id))
-                }
+                )
             }
         }
         .refreshable {

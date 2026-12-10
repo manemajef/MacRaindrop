@@ -29,6 +29,7 @@ private struct LibraryWindowBehaviors: ViewModifier {
             .presentsPrompts(prompts)
             .syncsAutomatically(location: navigation.location)
             .environment(prompts)
+            .environment(\.navigate, NavigateAction(navigation))
             // Quick Search needs the session, which the app's scene owns, so the first window
             // hands it over. Later windows find it set up already.
             .task { QuickSearchController.install(session: session) }

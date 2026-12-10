@@ -1,4 +1,30 @@
 import Observation
+import SwiftUI
+
+/// Navigates the enclosing library window to a sidebar destination without subscribing the caller
+/// to `NavigationModel`'s observable state. Compares equal by model identity so cards and rows
+/// avoid redundant redraws.
+struct NavigateAction: Equatable {
+    private let navigation: NavigationModel
+
+    init(_ navigation: NavigationModel) {
+        self.navigation = navigation
+    }
+
+    func callAsFunction(_ item: SidebarItem) {
+        navigation.go(to: item)
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.navigation === rhs.navigation
+    }
+}
+
+extension EnvironmentValues {
+    /// Navigates the enclosing library window, or `nil` in non-interactive surfaces (Quick Search,
+    /// standalone previews).
+    @Entry var navigate: NavigateAction? = nil
+}
 
 /// One window's place in the library: what it shows, how it got there, and what's selected.
 @Observable

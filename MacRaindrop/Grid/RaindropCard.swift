@@ -9,10 +9,8 @@ struct RaindropCard: View {
         static let cornerRadius: CGFloat = 12
     }
     
-    private var USE_TOP_FAVORITE = false
-
     @Environment(\.colorScheme) private var colorScheme
-    
+
     let raindrop: Raindrop
     let isSelected: Bool
     /// A write to this raindrop is waiting for the server.
@@ -30,27 +28,11 @@ struct RaindropCard: View {
             raindrop: raindrop,
             collectionTitle: collectionTitle,
             bodyHeight: bodyHeight,
-            useTopFavorite: USE_TOP_FAVORITE,
             sizing: sizing
         )
         .frame(maxWidth: .infinity, maxHeight: sizing == .uniform ? .infinity : nil, alignment: .top)
         .dynamicBackground(from: raindrop.coverURL)
         .clipShape(.rect(cornerRadius: Style.cornerRadius))
-        .overlay(alignment: .topTrailing) {
-            if (raindrop.important && USE_TOP_FAVORITE)  {
-                Label("Favorite", systemImage: "heart.fill")
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(.red)
-                    .font(.caption)
-//                    .font(.caption.weight(.semibold))
-                    .padding(5)
-                    .glassEffect( in: .circle)
-                
-                    .padding(6) // Inset from the card edges
-                    .allowsHitTesting(false) // Let clicks reach the card
-            
-            }
-        }
         .overlay {
             if isSelected {
                 RoundedRectangle(cornerRadius: Style.cornerRadius)
@@ -59,7 +41,6 @@ struct RaindropCard: View {
                 RoundedRectangle(cornerRadius: Style.cornerRadius)
                     .strokeBorder(.primary.opacity(colorScheme == .light ? 0.08 : 0.10), lineWidth: 0.5)
             }
-            
         }
         
         .background {
@@ -93,11 +74,11 @@ private struct CardContent: View {
     @Environment(\.cardAppearance) private var appearance
     @Environment(\.resolvedCardTint) private var tint
     @Environment(\.preloadedCover) private var preloadedCover
+    @Environment(\.navigate) private var navigate
 
     let raindrop: Raindrop
     let collectionTitle: String?
     let bodyHeight: CGFloat
-    let useTopFavorite: Bool
     let sizing: RaindropCard.Sizing
 
     private var showsCover: Bool {
@@ -145,7 +126,7 @@ private struct CardContent: View {
                                 .callout.weight(.semibold):
                                     .headline)
                             .lineLimit(sizing == .natural ? 3 : (raindrop.excerpt.isEmpty ? 3 : 2))
-                        if raindrop.important && !useTopFavorite {
+                        if raindrop.important {
                             Spacer(minLength: 0)
                             Image(systemName: "heart.fill")
                                 .foregroundStyle(.pink)
@@ -176,9 +157,14 @@ private struct CardContent: View {
 
                     if !raindrop.tags.isEmpty {
                         OverflowScrollRow {
-                            TagList(tags: raindrop.tags, spacing: 4, tint: nil)
-                                .controlSize(sizing == .natural ? .regular :  .small)
-                                .pillStyle(.frosted)
+                            TagList(
+                                tags: raindrop.tags,
+                                spacing: 4,
+                                tint: nil,
+                                onTagClick: navigate.map { nav in { nav(.tag($0)) } }
+                            )
+                            .controlSize(sizing == .natural ? .regular : .small)
+                            .pillStyle(.frosted)
                         }
                         .padding(.top,  sizing == .natural ? 5 : 3)
                         .layoutPriority(3)
@@ -203,6 +189,7 @@ private struct CardContent: View {
 /// The kind and domain at the leading end; broken, favorite, and the collection (or the date
 /// where every card is in the same collection) at the trailing end.
 private struct CardFooter: View {
+    @Environment(\.navigate) private var navigate
     let raindrop: Raindrop
     var collectionTitle: String?
 
@@ -216,23 +203,13 @@ private struct CardFooter: View {
                     .foregroundStyle(.orange)
                     .accessibilityLabel("Broken link")
             }
-//            if raindrop.important {
-//                Image(systemName: "heart.fill")
-//                    .foregroundStyle(.pink)
-//                    .accessibilityLabel("Favorite")
-//            }
             if let collectionTitle {
-                
-//                Pill { CollectionLabel(title: collectionTitle, raindrop: raindrop) }
-//                    .controlSize(.small)
-//                    .pillStyle(.frosted)
-//                    .layoutPriority(1)
-                HStack(spacing: 3){
-                    Image(systemName: "folder")
-                    Text(collectionTitle)
-                }
+                CollectionLabel(
+                    title: collectionTitle,
+                    raindrop: raindrop,
+                    onClick: navigate.map { nav in { nav(SidebarItem(home: raindrop)) } }
+                )
                 .layoutPriority(1)
-                
             } else {
                 Text(raindrop.created, format: .shortDay)
             }

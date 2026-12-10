@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A raindrop's tags as a form row: `#`, the tags as pills with a remove button, a field for
-/// adding one, and `+` at the end.
+/// A raindrop's tags as a form row: `#`, the tags as pills with a remove button, and a field for
+/// adding one.
 ///
 /// Typing offers the library's matching tags in the system's completion menu, ranked by
 /// `TagMatcher`. Return adds what's typed, and Delete in an empty field removes the last tag.
@@ -60,19 +60,6 @@ struct TagsRow: View {
                     }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-//            Button("Add Tag", systemImage: "plus") {
-//                if text.trimmingCharacters(in: .whitespaces).isEmpty {
-//                    isFocused = true
-//                } else {
-//                    addTypedTag()
-//                }
-//            }
-//            .labelStyle(.iconOnly)
-//            .buttonStyle(.plain)
-//            .font(.callout.weight(.semibold))
-//            .foregroundStyle(.secondary)
-//            .help("Add Tag")
         }
         .animation(.snappy, value: tags)
     }

@@ -23,6 +23,7 @@ struct GridView: View {
     }
 
     @Environment(LibraryStore.self) private var store
+    @Environment(\.navigate) private var navigate
 
     let raindrops: [Raindrop]
     @Binding var selection: Set<Raindrop.ID>
@@ -30,7 +31,6 @@ struct GridView: View {
     /// Whether cards say which collection they're in. See `SidebarItem.showsCollectionLabel`.
     var showsCollectionLabel = true
     var layout: GridLayout = .cards
-    var openCollection: (RaindropCollection.ID) -> Void = { _ in }
 
     @State private var controller = GridController()
 
@@ -60,9 +60,10 @@ struct GridView: View {
                     CollectionSection(
                         collections: collections,
                         selection: controller.selectedCollections,
-                        open: openCollection,
                         click: { id in
-                            controller.clickCollection(id, in: collections, selection: &selection, open: openCollection)
+                            controller.clickCollection(id, in: collections, selection: &selection) {
+                                navigate?(.collection($0))
+                            }
                         }
                     )
                     SectionHeader(title: "Bookmarks", count: raindrops.count)
@@ -82,8 +83,7 @@ struct GridView: View {
             controller,
             raindrops: raindrops,
             selection: $selection,
-            minCardWidth: activeMinCardWidth,
-            openCollection: openCollection
+            minCardWidth: activeMinCardWidth
         )
     }
 

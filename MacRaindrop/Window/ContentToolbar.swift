@@ -23,20 +23,16 @@ struct ContentToolbar: ToolbarContent {
         ActionsToolbar(
             canAddBookmark: canAddBookmark,
             addBookmark: addBookmark,
-            mode: mode,
             canEditBookmark: canEditBookmark,
-            editBookmark: editBookmark,
-            gridLayout: $gridLayout,
-            sort: $sort
+            editBookmark: editBookmark
         )
         ToolbarSpacer(.fixed)
-        InfoTollbar(
+        InfoToolbar(
             mode: mode,
             gridLayout: $gridLayout,
             sort: $sort,
-            isInspectorPresented: $isInspectorPresented,
+            isInspectorPresented: $isInspectorPresented
         )
-       
     }
 }
 
@@ -77,44 +73,40 @@ private struct ViewModeToolbar: ToolbarContent {
 private struct ActionsToolbar: ToolbarContent {
     let canAddBookmark: Bool
     let addBookmark: () -> Void
-    let mode: ViewMode
     let canEditBookmark: Bool
     let editBookmark: () -> Void
-    @Binding var gridLayout: GridLayout
-    @Binding var sort: RaindropSort
-    
-    
+
     var body: some ToolbarContent {
         ToolbarItem {
-            Button("", systemImage: "line.horizontal.3.decrease", action: {})
+            Button("Filter", systemImage: "line.horizontal.3.decrease", action: {})
         }
-//        ToolbarSpacer()
         ToolbarItem {
             if canEditBookmark {
-                Button("Edit Raindrop", systemImage: "pencil", action: editBookmark)
-                    .help("edit raindrop..")
-                    .disabled(!canEditBookmark)
+                Button("Edit Bookmark", systemImage: "pencil", action: editBookmark)
+                    .help("Edit Bookmark…")
             }
         }
-        
         ToolbarItem {
-            Button("Add raindrop", systemImage: "plus", action: addBookmark)
+            Button("New Bookmark", systemImage: "plus", action: addBookmark)
+                .disabled(!canAddBookmark)
+                .help("New Bookmark")
         }
     }
 }
 
-
-private struct InfoTollbar: ToolbarContent {
+private struct InfoToolbar: ToolbarContent {
     let mode: ViewMode
     @Binding var gridLayout: GridLayout
     @Binding var sort: RaindropSort
     @Binding var isInspectorPresented: Bool
+
     var body: some ToolbarContent {
-        
         ToolbarItemGroup {
             Toggle(isOn: $isInspectorPresented) {
-                Label("Toggle Inspector", systemImage: "info")
+                Label("Inspector", systemImage: "info")
             }
+            .help(isInspectorPresented ? "Hide Inspector" : "Show Inspector")
+
             Menu {
                 Menu("Sort", systemImage: "arrow.up.arrow.down") {
                     Picker("Sort", selection: $sort) {
@@ -122,7 +114,7 @@ private struct InfoTollbar: ToolbarContent {
                     }
                     .pickerStyle(.inline)
                 }
-                
+
                 if mode == .grid {
                     Section("Layout") {
                         Picker("Layout", selection: $gridLayout) {
@@ -139,8 +131,6 @@ private struct InfoTollbar: ToolbarContent {
             }
             .menuIndicator(.hidden)
             .help(mode == .grid ? "Sort and layout options" : "Sort options")
-            
         }
     }
-    
 }

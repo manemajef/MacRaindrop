@@ -2,6 +2,7 @@ import SwiftUI
 
 /// A bookmark in the list: cover, title, excerpt, then source, date and tags.
 struct RaindropRow: View {
+    @Environment(\.navigate) private var navigate
     let raindrop: Raindrop
     /// A write to this raindrop is waiting for the server.
     var isPending = false
@@ -43,20 +44,25 @@ struct RaindropRow: View {
                         .lineLimit(2)
                 }
                 if !raindrop.tags.isEmpty {
-                    TagList(tags: raindrop.tags)
-                        .controlSize(.small)
-                        .pillStyle(.frosted)
-                        .padding(.top, 3)
+                    TagList(
+                        tags: raindrop.tags,
+                        onTagClick: navigate.map { nav in { nav(.tag($0)) } }
+                    )
+                    .controlSize(.small)
+                    .pillStyle(.frosted)
+                    .padding(.top, 3)
                 }
                 Spacer(minLength: 0)
 
                 HStack(spacing: 6) {
-//                    Image(systemName: raindrop.type.systemImage)
-//                    Text(raindrop.domain)
                     SiteLabel(raindrop, iconSize: 10)
                     Text("·")
-                    if let collectionTitle  {
-                        CollectionLabel(title: collectionTitle, raindrop: raindrop)
+                    if let collectionTitle {
+                        CollectionLabel(
+                            title: collectionTitle,
+                            raindrop: raindrop,
+                            onClick: navigate.map { nav in { nav(SidebarItem(home: raindrop)) } }
+                        )
                     } else {
                         Text(raindrop.created, format: .relativeNamed)
                     }
@@ -68,15 +74,10 @@ struct RaindropRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.tertiary)
-//                .frame(maxHeight: .infinity, alignment: .bottom)
-//                .layoutPriority(-1)
-                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading]}
-
-                
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             }
         }
         .padding(.vertical, 4)
-        
     }
 }
 

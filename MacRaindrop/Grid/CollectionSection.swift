@@ -34,9 +34,9 @@ struct CollectionSection: View {
     }
 
     @Environment(LibraryStore.self) private var store
+    @Environment(\.navigate) private var navigate
     let collections: [RaindropCollection]
     let selection: Set<RaindropCollection.ID>
-    let open: (RaindropCollection.ID) -> Void
     /// A click on a chip, with whatever modifier keys are down.
     let click: (RaindropCollection.ID) -> Void
 
@@ -72,7 +72,10 @@ struct CollectionSection: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
                         .onTapGesture { click(collection.id) }
                         .contextMenu {
-                            CollectionActions(collectionIDs: actedOn(collection.id)) { open(collection.id) }
+                            CollectionActions(
+                                collectionIDs: actedOn(collection.id),
+                                open: navigate.map { nav in { nav(.collection(collection.id)) } }
+                            )
                         }
                         .draggable(CollectionDrag(ids: actedOn(collection.id))) {
                             dragPreview(for: collection)
