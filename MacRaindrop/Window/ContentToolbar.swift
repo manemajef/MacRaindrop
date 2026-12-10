@@ -20,19 +20,23 @@ struct ContentToolbar: ToolbarContent {
         HistoryToolbar(navigation: navigation)
         ViewModeToolbar(mode: $mode)
         ToolbarSpacer(.fixed)
-        InspectorToolbar(
-            canEditBookmark: canEditBookmark,
-            editBookmark: editBookmark,
-            isInspectorPresented: $isInspectorPresented
-        )
-        ToolbarSpacer(.fixed)
         ActionsToolbar(
             canAddBookmark: canAddBookmark,
             addBookmark: addBookmark,
             mode: mode,
+            canEditBookmark: canEditBookmark,
+            editBookmark: editBookmark,
             gridLayout: $gridLayout,
             sort: $sort
         )
+        ToolbarSpacer(.fixed)
+        InfoTollbar(
+            mode: mode,
+            gridLayout: $gridLayout,
+            sort: $sort,
+            isInspectorPresented: $isInspectorPresented,
+        )
+       
     }
 }
 
@@ -70,23 +74,47 @@ private struct ViewModeToolbar: ToolbarContent {
     }
 }
 
-/// Quick-add and the view-options menu (`+` and `•••`), morphed together in one glass pill.
-///
-/// The ellipsis uses a `Menu` with `.menuIndicator(.hidden)` (rather than a `Picker` toolbar item)
-/// so macOS merges it into the same glass capsule as the `+` button.
 private struct ActionsToolbar: ToolbarContent {
     let canAddBookmark: Bool
     let addBookmark: () -> Void
     let mode: ViewMode
+    let canEditBookmark: Bool
+    let editBookmark: () -> Void
     @Binding var gridLayout: GridLayout
     @Binding var sort: RaindropSort
+    
+    
+    var body: some ToolbarContent {
+//        ToolbarItem {
+//            Button("", systemImage: "line.horizontal.3.decrease", action: {})
+//        }
+//        ToolbarSpacer()
+        ToolbarItem {
+            
+            Button("Edit Raindrop", systemImage: "pencil", action: editBookmark)
+                .help("edit raindrop..")
+                .disabled(!canEditBookmark)
+        }
+        
+       
+        
+        ToolbarItem {
+            Button("Add raindrop", systemImage: "plus", action: addBookmark)
+        }
+    }
+}
 
+
+private struct InfoTollbar: ToolbarContent {
+    let mode: ViewMode
+    @Binding var gridLayout: GridLayout
+    @Binding var sort: RaindropSort
+    @Binding var isInspectorPresented: Bool
     var body: some ToolbarContent {
         ToolbarItemGroup {
-            Button("New Bookmark", systemImage: "plus", action: addBookmark)
-                .disabled(!canAddBookmark)
-                .help("New Bookmark")
-
+            Toggle(isOn: $isInspectorPresented) {
+                Label("Toggle Inspector", systemImage: "info")
+            }
             Menu {
                 Menu("Sort", systemImage: "arrow.up.arrow.down") {
                     Picker("Sort", selection: $sort) {
@@ -94,7 +122,7 @@ private struct ActionsToolbar: ToolbarContent {
                     }
                     .pickerStyle(.inline)
                 }
-
+                
                 if mode == .grid {
                     Section("Layout") {
                         Picker("Layout", selection: $gridLayout) {
@@ -111,27 +139,8 @@ private struct ActionsToolbar: ToolbarContent {
             }
             .menuIndicator(.hidden)
             .help(mode == .grid ? "Sort and layout options" : "Sort options")
+            
         }
     }
-}
-
-/// Selection actions (`✎` for editing the selected bookmark) and the inspector toggle,
-/// grouped in one glass pill.
-private struct InspectorToolbar: ToolbarContent {
-    let canEditBookmark: Bool
-    let editBookmark: () -> Void
-    @Binding var isInspectorPresented: Bool
-
-    var body: some ToolbarContent {
-        ToolbarItemGroup {
-            Button("Edit Bookmark", systemImage: "pencil", action: editBookmark)
-                .help("Edit Bookmark…")
-                .disabled(!canEditBookmark)
-
-            Toggle(isOn: $isInspectorPresented) {
-                Label("Inspector", systemImage: "info")
-            }
-            .help(isInspectorPresented ? "Hide Inspector" : "Show Inspector")
-        }
-    }
+    
 }

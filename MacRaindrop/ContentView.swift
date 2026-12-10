@@ -167,7 +167,7 @@ private extension View {
     ContentView()
         // A real window size: without one the canvas sizes the split view to fit its content,
         // and the columns come out squeezed or jumping.
-        .frame(width: 1200, height: 760)
+        .frame(width: 800, height: 760)
         .previewEnvironment()
         .environment(AppSession())
 }
