@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The window's toolbar, the same across modes: ‹ › | grid/list | + ••• | [✎] ⓘ.
+/// The window's toolbar, the same across modes: ‹ › | grid/list | ✎ ⓘ | + •••. Items stay
+/// put and are disabled when they don't apply, rather than appearing and disappearing.
 ///
 /// Adjacent items inside a `ToolbarItemGroup` share one glass capsule, and `ToolbarSpacer`
 /// separates distinct groups.
@@ -8,7 +9,7 @@ struct ContentToolbar: ToolbarContent {
     let navigation: NavigationModel
     let canAddBookmark: Bool
     let addBookmark: () -> Void
-    let showsEditButton: Bool
+    let canEditBookmark: Bool
     let editBookmark: () -> Void
     @Binding var mode: ViewMode
     @Binding var gridLayout: GridLayout
@@ -20,7 +21,7 @@ struct ContentToolbar: ToolbarContent {
         ViewModeToolbar(mode: $mode)
         ToolbarSpacer(.fixed)
         InspectorToolbar(
-            showsEditButton: showsEditButton,
+            canEditBookmark: canEditBookmark,
             editBookmark: editBookmark,
             isInspectorPresented: $isInspectorPresented
         )
@@ -32,7 +33,6 @@ struct ContentToolbar: ToolbarContent {
             gridLayout: $gridLayout,
             sort: $sort
         )
-       
     }
 }
 
@@ -115,20 +115,18 @@ private struct ActionsToolbar: ToolbarContent {
     }
 }
 
-/// Selection actions (`✎` when a single editable bookmark is selected) and the inspector toggle,
-/// morphing together in one glass pill.
+/// Selection actions (`✎` for editing the selected bookmark) and the inspector toggle,
+/// grouped in one glass pill.
 private struct InspectorToolbar: ToolbarContent {
-    let showsEditButton: Bool
+    let canEditBookmark: Bool
     let editBookmark: () -> Void
     @Binding var isInspectorPresented: Bool
 
     var body: some ToolbarContent {
         ToolbarItemGroup {
-            if showsEditButton || true  {
-                Button("Edit Bookmark", systemImage: "pencil", action: editBookmark)
-                    .help("Edit Bookmark…")
-                    .disabled(!showsEditButton)
-            }
+            Button("Edit Bookmark", systemImage: "pencil", action: editBookmark)
+                .help("Edit Bookmark…")
+                .disabled(!canEditBookmark)
 
             Toggle(isOn: $isInspectorPresented) {
                 Label("Inspector", systemImage: "info")

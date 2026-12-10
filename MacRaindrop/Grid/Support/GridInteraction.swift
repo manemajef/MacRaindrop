@@ -20,6 +20,12 @@ final class GridController {
     var selectedCollections: Set<RaindropCollection.ID> = []
     /// Observed only by `GridScrollAnchorModifier` so scrolling never invalidates the rest of the grid.
     var scrollRequest: ScrollRequest?
+    /// Width at which `GridView`'s inner layout renders. Held steady while the viewport width is
+    /// actively animating (e.g. sidebar/inspector collapse) so SwiftUI does not re-measure cards
+    /// above the viewport on every slide frame, then snapped once when the slide settles.
+    var settledWidth: CGFloat = 0
+    /// Active column count rendered by `GridView`, updated atomically alongside `settledWidth`.
+    var displayColumns = 0
 
     /// Where ⇧-click and ⇧-arrow extend the selection from.
     @ObservationIgnored var anchor: Raindrop.ID?
@@ -35,11 +41,86 @@ final class GridController {
     @ObservationIgnored var minCardWidth: CGFloat = GridView.Style.minCardWidth
     /// Cover URLs currently scheduled for background prefetching.
     @ObservationIgnored private var prefetchedURLs: Set<URL> = []
+    /// Debounced column-count commit while the viewport is actively resizing/animating.
+    @ObservationIgnored private var reflowTask: Task<Void, Never>?
     /// The AppKit view that takes keyboard focus for the grid.
     @ObservationIgnored let keys = GridKeys()
 
     var columns: Int {
-        GridView.Style.columnCount(for: viewportWidth, minCardWidth: minCardWidth)
+        displayColumns > 0 ? displayColumns : GridView.Style.columnCount(for: viewportWidth, minCardWidth: minCardWidth)
+    }
+
+    /// Tracks viewport width without invalidating SwiftUI on every animation frame, committing
+    /// width and column-count changes once the resize/collapse settles so sidebar and inspector
+    /// animations stay smooth even when hundreds of cards are scrolled above the viewport.
+    func updateViewportWidth(
+        _ newWidth: CGFloat,
+        minCardWidth: CGFloat,
+        selection: Set<Raindrop.ID>
+    ) {
+        guard newWidth > 0 else { return }
+        viewportWidth = newWidth
+        self.minCardWidth = minCardWidth
+
+        // First layout pass: adopt immediately with no delay.
+        if settledWidth == 0 {
+            reflowTask?.cancel()
+            reflowTask = nil
+            settledWidth = newWidth
+            displayColumns = GridView.Style.columnCount(for: newWidth, minCardWidth: minCardWidth)
+            return
+        }
+
+        if abs(newWidth - settledWidth) < 0.5 {
+            reflowTask?.cancel()
+            reflowTask = nil
+            return
+        }
+
+        reflowTask?.cancel()
+        reflowTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(70))
+            guard !Task.isCancelled, let self else { return }
+            self.commitWidth(newWidth, selection: selection)
+        }
+    }
+
+    /// Immediately recalculates columns when switching between grid layouts (e.g. cards ↔ masonry).
+    func updateMinCardWidth(_ newMinCardWidth: CGFloat) {
+        minCardWidth = newMinCardWidth
+        reflowTask?.cancel()
+        reflowTask = nil
+        let width = settledWidth > 0 ? settledWidth : viewportWidth
+        guard width > 0 else { return }
+        let desired = GridView.Style.columnCount(for: width, minCardWidth: newMinCardWidth)
+        if displayColumns != desired {
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                displayColumns = desired
+            }
+        }
+    }
+
+    func cancelPendingReflow() {
+        reflowTask?.cancel()
+        reflowTask = nil
+    }
+
+    private func commitWidth(_ newWidth: CGFloat, selection: Set<Raindrop.ID>) {
+        reflowTask = nil
+        let desiredColumns = GridView.Style.columnCount(for: newWidth, minCardWidth: minCardWidth)
+        let columnsChanged = displayColumns != desiredColumns
+        let anchor = columnsChanged ? reflowAnchor(for: selection) : nil
+
+        withAnimation(.smooth(duration: 0.18)) {
+            settledWidth = newWidth
+            displayColumns = desiredColumns
+        }
+
+        if let anchor {
+            scrollTo(anchor, animated: true)
+        }
     }
 
     func scrollTo(_ id: Raindrop.ID, anchor: UnitPoint? = nil, animated: Bool = false) {
@@ -306,17 +387,20 @@ private struct GridBehaviorModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let _ = (controller.minCardWidth = minCardWidth)
         content
             .modifier(GridScrollAnchorModifier(controller: controller))
             .onScrollTargetVisibilityChange(idType: Raindrop.ID.self, threshold: 0.95) {
                 controller.updateVisible($0, in: raindrops)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
-                controller.viewportWidth = newWidth
-                if let id = controller.reflowAnchor(for: selection) {
-                    controller.scrollTo(id)
-                }
+                controller.updateViewportWidth(
+                    newWidth,
+                    minCardWidth: minCardWidth,
+                    selection: selection
+                )
+            }
+            .onChange(of: minCardWidth) { _, newMinWidth in
+                controller.updateMinCardWidth(newMinWidth)
             }
             .background {
                 GridKeyResponder(keys: controller.keys, actions: GridKeyActions(
@@ -347,6 +431,7 @@ private struct GridBehaviorModifier: ViewModifier {
             .onChange(of: selection) { controller.keys.view?.reloadPreview() }
             .onChange(of: raindrops) { controller.keys.view?.reloadPreview() }
             .onDisappear {
+                controller.cancelPendingReflow()
                 controller.cancelPrefetches()
                 controller.keys.view?.closePreview()
             }

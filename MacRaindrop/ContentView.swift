@@ -11,8 +11,6 @@ struct ContentView: View {
     @AppStorage("gridLayout") private var gridLayout: GridLayout = .cards
     @AppStorage("raindropSort") private var sort: RaindropSort = .newest
     @AppStorage("showInspector") private var showInspector = true
-    /// Driven with animation so the edit button morphs smoothly into and out of the toolbar pill.
-    @State private var showsEditButton = false
 
     /// What the location shows, searched and sorted.
     private var raindrops: [Raindrop] {
@@ -40,11 +38,6 @@ struct ContentView: View {
             // Bookmarks that leave the list (trashed, moved elsewhere) leave the selection too.
             .onChange(of: raindrops.map(\.id)) { _, visible in
                 navigation.selection.formIntersection(visible)
-            }
-            .onChange(of: editableRaindrop != nil, initial: true) { _, canEdit in
-                withAnimation(.snappy(duration: 0.22)) {
-                    showsEditButton = canEdit
-                }
             }
             .libraryWindowBehaviors(navigation: navigation, prompts: prompts)
     }
@@ -101,7 +94,7 @@ struct ContentView: View {
             navigation: navigation,
             canAddBookmark: canAddBookmark,
             addBookmark: { prompts.newRaindrop(at: navigation.location) },
-            showsEditButton: showsEditButton,
+            canEditBookmark: editableRaindrop != nil,
             editBookmark: {
                 if let raindrop = editableRaindrop {
                     prompts.editRaindrop(raindrop)

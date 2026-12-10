@@ -20,11 +20,6 @@ struct GridView: View {
         static let minWidth: CGFloat = 440
         static let headerHeight: CGFloat = 40
         static let topPaddingAfterCollections: CGFloat = 4
-
-        static func columnCount(for viewportWidth: CGFloat, minCardWidth: CGFloat) -> Int {
-            let available = max(1, viewportWidth - 2 * inset)
-            return max(1, Int((available + columnSpacing) / (minCardWidth + columnSpacing)))
-        }
     }
 
     @Environment(LibraryStore.self) private var store
@@ -38,20 +33,24 @@ struct GridView: View {
     var openCollection: (RaindropCollection.ID) -> Void = { _ in }
 
     @State private var controller = GridController()
-    @State private var masonryColumnCount = 3
 
     private var activeMinCardWidth: CGFloat {
         layout == .masonry ? Style.masonryMinCardWidth : Style.minCardWidth
     }
 
-    private var columns: [GridItem] {
-        [GridItem(.adaptive(minimum: Style.minCardWidth), spacing: Style.columnSpacing, alignment: .top)]
+    private var activeColumnCount: Int {
+        controller.displayColumns > 0 ? controller.displayColumns : 3
     }
 
-    private var estimatedMasonryCardWidth: CGFloat {
-        let count = max(1, masonryColumnCount)
-        let available = controller.viewportWidth - 2 * Style.inset - CGFloat(count - 1) * Style.columnSpacing
-        return max(Style.masonryMinCardWidth, available / CGFloat(count))
+    private var columns: [GridItem] {
+        if controller.displayColumns > 0 {
+            Array(
+                repeating: GridItem(.flexible(), spacing: Style.columnSpacing, alignment: .top),
+                count: controller.displayColumns
+            )
+        } else {
+            [GridItem(.adaptive(minimum: Style.minCardWidth), spacing: Style.columnSpacing, alignment: .top)]
+        }
     }
 
     var body: some View {
@@ -75,12 +74,9 @@ struct GridView: View {
                     .padding(.top, collections.isEmpty ? Style.inset : Style.topPaddingAfterCollections)
                     .padding(.bottom, Style.inset)
             }
+            .frame(width: controller.settledWidth > 0 ? controller.settledWidth : nil, alignment: .leading)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .gridDeselectBackground(controller, selection: $selection)
-        }
-        .onGeometryChange(for: Int.self) { proxy in
-            Style.columnCount(for: proxy.size.width, minCardWidth: Style.masonryMinCardWidth)
-        } action: { newCount in
-            masonryColumnCount = newCount
         }
         .gridBehavior(
             controller,
@@ -97,38 +93,41 @@ struct GridView: View {
         case .cards:
             LazyVGrid(columns: columns, spacing: Style.rowSpacing) {
                 ForEach(raindrops) { raindrop in
-                    RaindropCard(
-                        raindrop: raindrop,
-                        isSelected: selection.contains(raindrop.id),
-                        isPending: store.pendingIDs.contains(raindrop.id),
-                        collectionTitle: showsCollectionLabel ? store.collectionTitle(for: raindrop.collectionID) : nil,
-                        sizing: .uniform
-                    )
-                    // Shorter cards stretch to their row's height.
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .gridCardBehavior(raindrop, controller: controller, raindrops: raindrops, selection: $selection)
+                    card(for: raindrop, sizing: .uniform)
+                        // Shorter cards stretch to their row's height.
+                        .frame(maxHeight: .infinity, alignment: .top)
                 }
             }
             .scrollTargetLayout()
         case .masonry:
-            let cardWidth = estimatedMasonryCardWidth
+            let columnCount = activeColumnCount
+            let width = controller.settledWidth > 0 ? controller.settledWidth : controller.viewportWidth
+            let cardWidth = Style.estimatedCardWidth(
+                viewportWidth: width,
+                columns: columnCount,
+                minCardWidth: Style.masonryMinCardWidth
+            )
             MasonryGrid(
                 items: raindrops,
-                columnCount: masonryColumnCount,
+                columnCount: columnCount,
                 columnSpacing: Style.columnSpacing,
                 rowSpacing: Style.rowSpacing,
                 estimatedHeight: { RaindropCard.estimatedNaturalHeight(for: $0, cardWidth: cardWidth) }
             ) { raindrop in
-                RaindropCard(
-                    raindrop: raindrop,
-                    isSelected: selection.contains(raindrop.id),
-                    isPending: store.pendingIDs.contains(raindrop.id),
-                    collectionTitle: showsCollectionLabel ? store.collectionTitle(for: raindrop.collectionID) : nil,
-                    sizing: .natural
-                )
-                .gridCardBehavior(raindrop, controller: controller, raindrops: raindrops, selection: $selection)
+                card(for: raindrop, sizing: .natural)
             }
         }
+    }
+
+    private func card(for raindrop: Raindrop, sizing: RaindropCard.Sizing) -> some View {
+        RaindropCard(
+            raindrop: raindrop,
+            isSelected: selection.contains(raindrop.id),
+            isPending: store.pendingIDs.contains(raindrop.id),
+            collectionTitle: showsCollectionLabel ? store.collectionTitle(for: raindrop.collectionID) : nil,
+            sizing: sizing
+        )
+        .gridCardBehavior(raindrop, controller: controller, raindrops: raindrops, selection: $selection)
     }
 }
 

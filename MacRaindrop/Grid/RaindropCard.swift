@@ -2,56 +2,9 @@ import SwiftUI
 
 /// A card in the style of Raindrop's iOS grid: cover, title, excerpt, tags, then source and date.
 ///
-/// In `.uniform` sizing, every card of a given width is the same height: the cover keeps a fixed
-/// aspect ratio, and the title, excerpt, and tag row share a fixed `bodyHeight`. In `.natural`
-/// sizing (for masonry), covers keep their natural aspect ratio (and coverless cards omit the
-/// cover slot) while the text body sizes to its content.
+/// Layout sizing (`Sizing`), cover proportion bounds, and masonry height estimation live in
+/// `Support/CardLayout.swift` so this file stays focused on card appearance and live previews.
 struct RaindropCard: View {
-    enum Sizing {
-        /// Uniform height per row: fixed 5:3 cover and fixed body height.
-        case uniform
-        /// Natural height for masonry: cover uses its image aspect ratio and text sizes to fit.
-        case natural
-    }
-
-    /// Bounds on cover proportions in masonry (`.natural`) mode so covers can grow taller than
-    /// 5:3 without turning into full phone-aspect-ratio towers.
-    enum NaturalCover {
-        static let minAspectRatio: CGFloat = 0.85
-        static let maxAspectRatio: CGFloat = 2.2
-        static let maxHeight: CGFloat = 220
-    }
-
-    /// Fast height estimate for balancing masonry columns before cards are materialized.
-    static func estimatedNaturalHeight(for raindrop: Raindrop, cardWidth: CGFloat) -> CGFloat {
-        var height: CGFloat = 46
-        if let url = raindrop.coverURL {
-            let aspectRatio: CGFloat
-            if let image = ImagePipeline.shared.cachedImage(for: url), image.width > 0, image.height > 0 {
-                let natural = CGFloat(image.width) / CGFloat(image.height)
-                aspectRatio = min(max(natural, NaturalCover.minAspectRatio), NaturalCover.maxAspectRatio)
-            } else {
-                aspectRatio = 5.0 / 3.0
-            }
-            height += min((cardWidth / aspectRatio).rounded(), NaturalCover.maxHeight)
-        }
-        let charsPerLine = max(16, Int(cardWidth / 7.5))
-        let titleLines = min(3, max(1, (raindrop.title.count + charsPerLine - 1) / charsPerLine))
-        height += CGFloat(titleLines) * 18
-        if !raindrop.note.isEmpty {
-            let noteLines = min(3, max(1, (raindrop.note.count + charsPerLine - 1) / charsPerLine))
-            height += 5 + CGFloat(noteLines) * 15
-        }
-        if !raindrop.excerpt.isEmpty {
-            let excerptLines = min(4, max(1, (raindrop.excerpt.count + charsPerLine - 1) / charsPerLine))
-            height += 5 + CGFloat(excerptLines) * 15
-        }
-        if !raindrop.tags.isEmpty {
-            height += 26
-        }
-        return height
-    }
-
     private enum Style {
         static let cornerRadius: CGFloat = 12
     }
@@ -151,21 +104,6 @@ private struct CardContent: View {
         sizing == .uniform || raindrop.coverURL != nil
     }
 
-    private var coverAspectRatio: CGFloat {
-        guard sizing == .natural,
-              let image = preloadedCover?.image,
-              image.width > 0, image.height > 0
-        else {
-            return 5.0 / 3.0
-        }
-        let natural = CGFloat(image.width) / CGFloat(image.height)
-        return min(max(natural, RaindropCard.NaturalCover.minAspectRatio), RaindropCard.NaturalCover.maxAspectRatio)
-    }
-
-    private var coverMaxHeight: CGFloat {
-        sizing == .natural ? RaindropCard.NaturalCover.maxHeight : 130
-    }
-
     /// Fade settings active only when enabled and a cover tint has actually loaded.
     private var activeFade: CardAppearance.Fade? {
         guard showsCover, appearance.fade.isEnabled, tint != nil else { return nil }
@@ -182,7 +120,11 @@ private struct CardContent: View {
         VStack(alignment: .leading, spacing: -coverOverlap) {
             if showsCover {
                 CoverImage(url: raindrop.coverURL, kind: raindrop.type)
-                    .aspectHeight(coverAspectRatio, maxHeight: coverMaxHeight, extraHeight: coverOverlap)
+                    .aspectHeight(
+                        sizing.coverAspectRatio(for: preloadedCover?.image),
+                        maxHeight: sizing.coverMaxHeight,
+                        extraHeight: coverOverlap
+                    )
                     .overlay {
                         if let tint, let fade = activeFade {
                             LinearGradient(

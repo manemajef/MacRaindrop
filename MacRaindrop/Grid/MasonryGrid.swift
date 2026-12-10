@@ -22,26 +22,21 @@ struct MasonryGrid<Item: Identifiable, Content: View>: View {
     var estimatedHeight: (Item) -> CGFloat
     @ViewBuilder var content: (Item) -> Content
 
-    /// Cached index buckets, recomputed only when item IDs or column count change
-    /// (not on selection edits or image loads).
-    @State private var cachedKey: CacheKey?
-    @State private var cachedBuckets: [[Int]] = []
-
-    private struct CacheKey: Equatable {
-        let ids: [Item.ID]
-        let columnCount: Int
-    }
-
-    private var currentKey: CacheKey {
-        CacheKey(ids: items.map(\.id), columnCount: max(1, columnCount))
-    }
+    /// Non-observed reference cache so recomputing column buckets on a layout/data change
+    /// never triggers a redundant second `body` pass.
+    @State private var cache = BucketCache<Item.ID>()
 
     private var buckets: [[Int]] {
-        let key = currentKey
-        if cachedKey == key {
-            return cachedBuckets
+        let count = max(1, columnCount)
+        let ids = items.map(\.id)
+        if cache.columnCount == count, cache.ids == ids {
+            return cache.buckets
         }
-        return distribute(items, into: key.columnCount)
+        let fresh = distribute(items, into: count)
+        cache.ids = ids
+        cache.columnCount = count
+        cache.buckets = fresh
+        return fresh
     }
 
     var body: some View {
@@ -56,10 +51,6 @@ struct MasonryGrid<Item: Identifiable, Content: View>: View {
                 .frame(maxWidth: .infinity)
                 .scrollTargetLayout()
             }
-        }
-        .onChange(of: currentKey, initial: true) { _, key in
-            cachedKey = key
-            cachedBuckets = distribute(items, into: key.columnCount)
         }
     }
 
@@ -80,5 +71,11 @@ struct MasonryGrid<Item: Identifiable, Content: View>: View {
 
         return buckets
     }
+}
+
+private final class BucketCache<ID: Equatable> {
+    var ids: [ID] = []
+    var columnCount = 0
+    var buckets: [[Int]] = []
 }
 
