@@ -141,7 +141,9 @@ private struct CardContent: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .top) {
                         Text(raindrop.title)
-                            .font(.callout.weight(.semibold))
+                            .font(sizing == .uniform ?
+                                .callout.weight(.semibold):
+                                    .headline)
                             .lineLimit(sizing == .natural ? 3 : (raindrop.excerpt.isEmpty ? 3 : 2))
                         if raindrop.important && !useTopFavorite {
                             Spacer(minLength: 0)
@@ -157,14 +159,14 @@ private struct CardContent: View {
                         VStack(alignment: .leading) {
                             if !raindrop.note.isEmpty {
                                 Text(raindrop.note)
-                                    .font(.caption)
+                                    .font(sizing == .natural ? .subheadline :  .caption )
                                     .lineLimit(sizing == .natural ? 3 : 2)
                                     .layoutPriority(2)
                             }
 
                             if !raindrop.excerpt.isEmpty {
                                 Text(raindrop.excerpt)
-                                    .font(.caption)
+                                    .font(sizing == .natural ? .subheadline : .caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(sizing == .natural ? 4 : 3)
                             }
@@ -175,10 +177,10 @@ private struct CardContent: View {
                     if !raindrop.tags.isEmpty {
                         OverflowScrollRow {
                             TagList(tags: raindrop.tags, spacing: 4, tint: nil)
-                                .controlSize(.small)
+                                .controlSize(sizing == .natural ? .regular :  .small)
                                 .pillStyle(.frosted)
                         }
-                        .padding(.top, 3)
+                        .padding(.top,  sizing == .natural ? 5 : 3)
                         .layoutPriority(3)
                     }
                 }
@@ -190,6 +192,7 @@ private struct CardContent: View {
                 )
 
                 CardFooter(raindrop: raindrop, collectionTitle: collectionTitle)
+                    .padding(.top, sizing == .natural ? 5 : 0)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, showsCover ? 8 : 10)
