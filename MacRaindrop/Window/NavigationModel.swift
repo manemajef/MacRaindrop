@@ -35,6 +35,8 @@ final class NavigationModel {
     private var forwardStack: [SidebarItem] = []
     var selection: Set<Raindrop.ID> = []
     var searchText = ""
+    /// Active filters for the current location, cleared when navigating elsewhere.
+    var filter = RaindropFilter()
     /// Collections open in the sidebar. Kept here rather than in the sidebar, so switching
     /// between list and cards (which rebuilds the sidebar) doesn't collapse them.
     var expandedCollections: Set<RaindropCollection.ID> = []
@@ -71,6 +73,9 @@ final class NavigationModel {
     /// Goes to the bookmark's collection and selects it, for Quick Search's ⌘↩.
     func reveal(_ raindrop: Raindrop) {
         go(to: SidebarItem(home: raindrop))
+        // Clear active filters and search even when already in the bookmark's collection, so it's visible.
+        searchText = ""
+        filter.reset()
         selection = [raindrop.id]
     }
 
@@ -80,10 +85,11 @@ final class NavigationModel {
         show(next)
     }
 
-    /// A new location starts with nothing selected and no search.
+    /// A new location starts with nothing selected, no search, and no active filters.
     private func show(_ item: SidebarItem?) {
         location = item
         selection = []
         searchText = ""
+        filter.reset()
     }
 }

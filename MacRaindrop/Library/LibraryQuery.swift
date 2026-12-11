@@ -42,6 +42,8 @@ nonisolated struct LibraryQuery: Hashable, Codable, Sendable {
         case file
         /// A later copy of a bookmark already saved. See `Context.duplicateIDs`.
         case duplicate
+        /// Saved during a specific calendar month (`created:YYYY-MM` in Raindrop).
+        case createdIn(CreatedMonth)
         /// The search field: title, excerpt, note, domain or a tag contains the text.
         case search(String)
         case all([Predicate])
@@ -59,6 +61,7 @@ nonisolated struct LibraryQuery: Hashable, Codable, Sendable {
             case .untagged: raindrop.tags.isEmpty
             case .file: raindrop.file != nil
             case .duplicate: context.duplicateIDs.contains(raindrop.id)
+            case .createdIn(let month): CreatedMonth(raindrop.created) == month
             case .search(let text):
                 [raindrop.title, raindrop.excerpt, raindrop.note, raindrop.domain]
                     .contains { $0.localizedStandardContains(text) }
@@ -112,6 +115,15 @@ nonisolated struct LibraryQuery: Hashable, Codable, Sendable {
 
     func matches(_ raindrop: Raindrop, in context: Context) -> Bool {
         scope.contains(raindrop) && predicate.matches(raindrop, in: context)
+    }
+
+    /// This query narrowed by `filter`. An empty filter changes nothing.
+    func filtering(_ filter: RaindropFilter) -> LibraryQuery {
+        let extra = filter.predicate
+        guard extra != .any else { return self }
+        var query = self
+        query.predicate = predicate == .any ? extra : .all([predicate, extra])
+        return query
     }
 
     /// This query narrowed to raindrops matching the search field's `text`. Blank text changes nothing.

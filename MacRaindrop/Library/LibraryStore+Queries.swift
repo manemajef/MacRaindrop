@@ -64,9 +64,63 @@ extension LibraryStore {
         return ancestors
     }
 
-    /// The raindrops `item` shows, narrowed by the search field's `text`.
-    func raindrops(in item: SidebarItem, matching text: String = "", sortedBy sort: RaindropSort = .newest) -> [Raindrop] {
-        raindrops(matching: item.query.searching(text), sortedBy: sort)
+    /// The raindrops `item` shows, narrowed by active filters and the search field's `text`.
+    func raindrops(
+        in item: SidebarItem,
+        filteredBy filter: RaindropFilter = RaindropFilter(),
+        matching text: String = "",
+        sortedBy sort: RaindropSort = .newest
+    ) -> [Raindrop] {
+        raindrops(matching: item.query.filtering(filter).searching(text), sortedBy: sort)
+    }
+
+    /// The filter options available in `item` and how many bookmarks each matches, built in one pass.
+    func filterOptions(for item: SidebarItem) -> FilterOptions {
+        let items = raindrops(matching: item.query)
+        let context = queryContext
+
+        var monthCounts: [CreatedMonth: Int] = [:]
+        var attributeCounts: [RaindropFilter.Attribute: Int] = [:]
+        var tagCounts: [String: Int] = [:]
+        var untaggedCount = 0
+
+        for raindrop in items {
+            monthCounts[CreatedMonth(raindrop.created), default: 0] += 1
+            for attribute in RaindropFilter.Attribute.mainFilters where attribute.predicate.matches(raindrop, in: context) {
+                attributeCounts[attribute, default: 0] += 1
+            }
+            if raindrop.tags.isEmpty {
+                untaggedCount += 1
+            } else {
+                for tag in Set(raindrop.tags) {
+                    tagCounts[tag, default: 0] += 1
+                }
+            }
+        }
+
+        // Exclude the criterion the sidebar item itself already enforces.
+        let excludedAttribute: RaindropFilter.Attribute? = switch item {
+        case .important: .favorites
+        case .filter(let filter): RaindropFilter.Attribute.mainFilters.first { $0.sidebarFilter == filter }
+        default: nil
+        }
+        let excludedTag: String? = if case .tag(let tag) = item { tag } else { nil }
+
+        let months = monthCounts
+            .map { FilterOptions.MonthCount(month: $0.key, count: $0.value) }
+            .sorted { $0.month > $1.month }
+
+        let attributes = RaindropFilter.Attribute.mainFilters.compactMap { attribute -> FilterOptions.AttributeCount? in
+            guard attribute != excludedAttribute, let count = attributeCounts[attribute], count > 0 else { return nil }
+            return FilterOptions.AttributeCount(attribute: attribute, count: count)
+        }
+
+        let tags = tagCounts
+            .filter { $0.key != excludedTag }
+            .map { FilterOptions.TagCount(name: $0.key, count: $0.value) }
+            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
+
+        return FilterOptions(months: months, attributes: attributes, tags: tags, untaggedCount: untaggedCount)
     }
 
     /// Remembered until `raindrops` changes, so asking again is free.

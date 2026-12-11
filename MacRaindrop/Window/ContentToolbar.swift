@@ -7,6 +7,9 @@ import SwiftUI
 /// separates distinct groups.
 struct ContentToolbar: ToolbarContent {
     let navigation: NavigationModel
+    let canFilter: Bool
+    let isFiltered: Bool
+    let openFilter: () -> Void
     let canAddBookmark: Bool
     let addBookmark: () -> Void
     let canEditBookmark: Bool
@@ -21,6 +24,9 @@ struct ContentToolbar: ToolbarContent {
         ViewModeToolbar(mode: $mode)
         ToolbarSpacer(.fixed)
         ActionsToolbar(
+            canFilter: canFilter,
+            isFiltered: isFiltered,
+            openFilter: openFilter,
             canAddBookmark: canAddBookmark,
             addBookmark: addBookmark,
             canEditBookmark: canEditBookmark,
@@ -71,6 +77,9 @@ private struct ViewModeToolbar: ToolbarContent {
 }
 
 private struct ActionsToolbar: ToolbarContent {
+    let canFilter: Bool
+    let isFiltered: Bool
+    let openFilter: () -> Void
     let canAddBookmark: Bool
     let addBookmark: () -> Void
     let canEditBookmark: Bool
@@ -78,7 +87,14 @@ private struct ActionsToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem {
-            Button("Filter", systemImage: "line.horizontal.3.decrease", action: {})
+            Button(
+                "Filter",
+                systemImage: isFiltered ? "line.horizontal.3.decrease.circle.fill" : "line.horizontal.3.decrease",
+                action: openFilter
+            )
+            .foregroundStyle(isFiltered ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+            .disabled(!canFilter)
+            .help(isFiltered ? "Edit Active Filters" : "Filter Bookmarks")
         }
         ToolbarItem {
             if canEditBookmark && false  {

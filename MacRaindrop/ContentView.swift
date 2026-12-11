@@ -5,6 +5,7 @@ struct ContentView: View {
     @Environment(LibraryStore.self) private var store
     @State private var navigation = NavigationModel()
     @State private var prompts = ActionPrompts()
+    @State private var isFilterPresented = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     // The key keeps its old name, so the mode chosen before the rename is kept.
     @AppStorage("collectionMode") private var mode: ViewMode = .grid
@@ -12,10 +13,15 @@ struct ContentView: View {
     @AppStorage("raindropSort") private var sort: RaindropSort = .newest
     @AppStorage("showInspector") private var showInspector = true
 
-    /// What the location shows, searched and sorted.
+    /// What the location shows, filtered, searched, and sorted.
     private var raindrops: [Raindrop] {
         guard let location = navigation.location else { return [] }
-        return store.raindrops(in: location, matching: navigation.searchText, sortedBy: sort)
+        return store.raindrops(
+            in: location,
+            filteredBy: navigation.filter,
+            matching: navigation.searchText,
+            sortedBy: sort
+        )
     }
 
     /// The selected raindrop, when exactly one is selected.
@@ -33,11 +39,22 @@ struct ContentView: View {
         @Bindable var navigation = navigation
         splitView
             .navigationTitle(title)
-            .navigationSubtitle(store.phase == .loaded ? "\(raindrops.count) bookmarks" : "")
+            .navigationSubtitle(subtitle)
             .searchable(text: $navigation.searchText, prompt: "Search \(navigation.location.map(store.title(for:)) ?? "Bookmarks")")
             // Bookmarks that leave the list (trashed, moved elsewhere) leave the selection too.
             .onChange(of: raindrops.map(\.id)) { _, visible in
                 navigation.selection.formIntersection(visible)
+            }
+            .onChange(of: navigation.location) {
+                isFilterPresented = false
+            }
+            .sheet(isPresented: $isFilterPresented) {
+                if let location = navigation.location {
+                    FilterEditorSheet(
+                        options: store.filterOptions(for: location),
+                        filter: $navigation.filter
+                    )
+                }
             }
             .libraryWindowBehaviors(navigation: navigation, prompts: prompts)
     }
@@ -92,6 +109,9 @@ struct ContentView: View {
     private var toolbar: some ToolbarContent {
         ContentToolbar(
             navigation: navigation,
+            canFilter: store.phase == .loaded && navigation.location != nil,
+            isFiltered: !navigation.filter.isEmpty,
+            openFilter: { isFilterPresented = true },
             canAddBookmark: canAddBookmark,
             addBookmark: { prompts.newRaindrop(at: navigation.location) },
             canEditBookmark: editableRaindrop != nil,
@@ -119,6 +139,12 @@ struct ContentView: View {
         } else {
             navigation.location.map(store.title(for:)) ?? "Raindrop"
         }
+    }
+
+    private var subtitle: String {
+        guard store.phase == .loaded else { return "" }
+        let count = "\(raindrops.count) bookmarks"
+        return navigation.filter.isEmpty ? count : "\(count) · \(navigation.filter.summary)"
     }
 
     private var bookmarks: some View {

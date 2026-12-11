@@ -13,9 +13,9 @@ struct BookmarksView: View {
     let raindrops: [Raindrop]
 
     /// The collections the location shows, as collection chips in grid mode.
-    /// Hidden while searching, since the search covers bookmarks only.
+    /// Hidden while searching or filtering, since both cover bookmarks only.
     private var collections: [RaindropCollection] {
-        guard mode == .grid, navigation.searchText.isEmpty, let location = navigation.location else { return [] }
+        guard mode == .grid, navigation.searchText.isEmpty, navigation.filter.isEmpty, let location = navigation.location else { return [] }
         return store.collections(in: location)
     }
 
@@ -72,10 +72,20 @@ struct BookmarksView: View {
         .id(location)
         .overlay {
             if raindrops.isEmpty, collections.isEmpty {
-                if navigation.searchText.isEmpty {
-                    ContentUnavailableView("No Bookmarks", systemImage: "bookmark", description: Text("Nothing saved here yet."))
-                } else {
+                if !navigation.searchText.isEmpty {
                     ContentUnavailableView.search(text: navigation.searchText)
+                } else if !navigation.filter.isEmpty {
+                    ContentUnavailableView {
+                        Label("No Matching Bookmarks", systemImage: "line.horizontal.3.decrease.circle")
+                    } description: {
+                        Text("No bookmarks match the active filters.")
+                    } actions: {
+                        Button("Reset Filters") {
+                            navigation.filter.reset()
+                        }
+                    }
+                } else {
+                    ContentUnavailableView("No Bookmarks", systemImage: "bookmark", description: Text("Nothing saved here yet."))
                 }
             }
         }
